@@ -6,7 +6,7 @@ Daylight, clock changes and the sun, for any place.
 |---|---|
 | Today | First light, sunrise, solar noon, sunset, last light and day length for any date, and a week with Willy Weather's times beside the calculated ones |
 | Clock changes | The same sun on three clocks: as it is, summer clock all year, winter clock all year |
-| Sun and shade | The sunniest and least sunny parts of the Earth, and where the sun stands over a place: its path, direction, height and the shadows it makes |
+| Sun and shade | The sunniest and least sunny parts of the Earth over a year or on one day, a day or a year played on the globe, two places compared, and where the sun stands over a place: its path, direction, height and the shadows it makes |
 | Glare | When the sun will be in your eyes on a drive: where along the route and on which leg, which route has less, with stops you add, and a summary of the worst times to leave that day and that year, there and back, for the whole route and for each leg |
 | Solar system | The planets on any day, and how the Earth leans |
 
@@ -37,6 +37,11 @@ them all), and `~/.config/sunlight/` the data. The API is in
 - **Clock changes:** the time zone rules in the browser (`static/js/clock_rules.js`),
   and Python's `tzdata` on the server. 1970 to 2100.
 - **Place search:** [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api). No key.
+- **Comparing two places:** daylight and the sun's strength above the air are
+  worked out in the browser. With "Count clouds" on, sunshine hours and the
+  sun's energy at the ground are the average of the last five whole years of
+  [Open-Meteo's past weather](https://open-meteo.com/en/docs/historical-weather-api),
+  asked with rounded coordinates and kept for 30 days. With it off nothing is asked.
 - **Glare:** `app/core/glare.py` cuts the route into pieces of about 20
   seconds and takes the angle between straight ahead and the sun, height included. Up to
   15° is strong and up to 30° is some; these limits are a rule of thumb. Hills,
@@ -74,7 +79,7 @@ Built from the python-webserver template. What is this app's own:
   shared with Public Transportation Planner and Backroad Route Finder
 - `app/models/key_import.py`, `scripts/backroad_keys.py`: copy the keys from
   Backroad Route Finder (`manage import-provider-keys`; the script says how)
-- `static/js/`: `places`, `today`, `clocks`, `shade`, `glare`, `providers`,
+- `static/js/`: `places`, `today`, `clocks`, `shade`, `compare`, `glare`, `providers`,
   `solar_system`, `globe`, `sun_math`, `clock_rules`
 
 What comes next is in [TODO.md](TODO.md).

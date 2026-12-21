@@ -100,7 +100,12 @@ const ClockRules = {
   },
 
   now( zone ) {
-    const wall = new Date( Date.now() + this.offset( zone , Date.now() ) * this.minute );
+    return this.local( zone , Date.now() );
+  },
+
+  // The day and the minutes past midnight a clock there shows at a moment.
+  local( zone , at ) {
+    const wall = new Date( at + this.offset( zone , at ) * this.minute );
     return { day: wall.toISOString().slice( 0 , 10 ) , minutes: wall.getUTCHours() * 60 + wall.getUTCMinutes() };
   },
 

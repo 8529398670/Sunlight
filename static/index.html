@@ -523,97 +523,150 @@
           </section>
         </section>
 
-        <!-- Where on Earth the sun is strongest, and where it stands over a
-             place (js/shade.js). -->
-        <section class="view view-wide" data-view="shade" data-path="/shade" id="shade-panel" data-needs-place hidden>
+        <!-- Where on Earth the sun is strongest, where it stands over a place
+             (js/shade.js), and two places side by side (js/compare.js). The
+             globe and the day and time stay in view while the rest scrolls:
+             beside each other on a wide screen, and with the day and time
+             along the bottom on a narrow one. -->
+        <section class="view view-wide shade-view" data-view="shade" data-path="/shade" id="shade-panel" data-needs-place hidden>
           <h2 class="view-title" data-i18n="shade.heading"></h2>
           <p class="view-description" data-i18n="shade.description"></p>
-          <section class="card" data-place-body hidden>
-            <div class="card-body">
-              <h3 class="card-title" data-i18n="clocks.pick_heading"></h3>
-              <div class="row g-3">
-                <div class="col-lg-6">
-                  <div class="d-flex justify-content-between gap-2">
-                    <label for="shade-day" class="form-label mb-0" data-i18n="clocks.day_label"></label>
-                    <span id="shade-day-text" class="fw-semibold"></span>
+          <div class="row g-3" data-place-body hidden>
+            <div class="col-xl-7">
+              <section class="card shade-globe-card">
+                <div class="card-body">
+                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h3 class="card-title mb-0" data-i18n="shade.globe_heading"></h3>
+                    <div class="btn-group btn-group-sm" role="group" data-i18n-attr="aria-label:shade.bands_choice">
+                      <input type="radio" class="btn-check" name="shade-bands" id="shade-bands-year" value="year" autocomplete="off" checked />
+                      <label class="btn btn-outline-primary" for="shade-bands-year" data-i18n="shade.bands_year"></label>
+                      <input type="radio" class="btn-check" name="shade-bands" id="shade-bands-day" value="day" autocomplete="off" />
+                      <label class="btn btn-outline-primary" for="shade-bands-day" data-i18n="shade.bands_day"></label>
+                    </div>
                   </div>
-                  <input id="shade-day" class="form-range" type="range" min="0" max="364" step="1" />
-                </div>
-                <div class="col-lg-6">
-                  <div class="d-flex justify-content-between gap-2">
-                    <label for="shade-time" class="form-label mb-0" data-i18n="clocks.time_label"></label>
-                    <span id="shade-time-text" class="fw-semibold"></span>
+                  <div class="d-flex flex-wrap column-gap-3 row-gap-1 small mb-2">
+                    <span class="d-inline-flex align-items-center gap-1"><i class="sun-key sun-key-most" aria-hidden="true"></i><span data-i18n="shade.band_most"></span></span>
+                    <span class="d-inline-flex align-items-center gap-1"><i class="sun-key sun-key-more" aria-hidden="true"></i><span data-i18n="shade.band_more"></span></span>
+                    <span class="d-inline-flex align-items-center gap-1"><i class="sun-key sun-key-less" aria-hidden="true"></i><span data-i18n="shade.band_less"></span></span>
+                    <span class="d-inline-flex align-items-center gap-1"><i class="sun-key sun-key-least" aria-hidden="true"></i><span data-i18n="shade.band_least"></span></span>
                   </div>
-                  <input id="shade-time" class="form-range" type="range" min="0" max="1435" step="5" />
+                  <div id="shade-globe" class="sun-globe"></div>
+                  <div class="d-flex flex-wrap align-items-center gap-3 mt-2">
+                    <div class="d-flex align-items-center gap-2">
+                      <label for="shade-map" data-i18n="globe.map_label"></label>
+                      <select id="shade-map" class="form-select form-select-sm w-auto">
+                        <option value="satellite" data-i18n="globe.map_satellite"></option>
+                        <option value="streets" data-i18n="globe.map_streets"></option>
+                      </select>
+                    </div>
+                    <div class="form-check form-switch mb-0">
+                      <input id="shade-shading" class="form-check-input" type="checkbox" role="switch" checked />
+                      <label for="shade-shading" class="form-check-label" data-i18n="globe.shading"></label>
+                    </div>
+                    <div class="btn-group btn-group-sm">
+                      <button id="shade-far" type="button" class="btn btn-outline-secondary" data-i18n="globe.far"></button>
+                      <button id="shade-near" type="button" class="btn btn-outline-secondary" data-i18n="globe.near"></button>
+                    </div>
+                  </div>
+                  <p class="form-text mb-0 mt-1" data-i18n="shade.globe_hint"></p>
                 </div>
-              </div>
-              <button id="shade-now" type="button" class="btn btn-outline-secondary mt-3" data-i18n="shade.now"></button>
+              </section>
             </div>
-          </section>
-          <section class="card" data-place-body hidden>
-            <div class="card-body">
-              <h3 class="card-title" data-i18n="shade.compass_heading"></h3>
-              <p class="card-text" data-i18n="shade.compass_about"></p>
-              <div class="row g-3 align-items-center">
-                <div id="shade-compass" class="col-md-6"></div>
-                <div class="col-md-6">
-                  <div class="row row-cols-2 g-3">
-                <div class="col"><div class="app-nested p-3 h-100">
-                  <div class="small text-body-secondary" data-i18n="shade.direction"></div>
-                  <div class="fs-5" id="shade-direction"></div>
-                </div></div>
-                <div class="col"><div class="app-nested p-3 h-100">
-                  <div class="small text-body-secondary" data-i18n="shade.altitude"></div>
-                  <div class="fs-5" id="shade-altitude"></div>
-                </div></div>
-                <div class="col"><div class="app-nested p-3 h-100">
-                  <div class="small text-body-secondary" data-i18n="shade.length"></div>
-                  <div class="fs-5" id="shade-length"></div>
-                </div></div>
-                <div class="col"><div class="app-nested p-3 h-100">
-                  <div class="small text-body-secondary" data-i18n="shade.toward"></div>
-                  <div class="fs-5" id="shade-toward"></div>
-                </div></div>
+            <div class="col-xl-5 d-flex flex-column gap-3">
+              <section class="card shade-controls" data-i18n-attr="aria-label:clocks.pick_heading">
+                <div class="card-body">
+                  <div class="shade-sliders">
+                    <div>
+                      <div class="d-flex justify-content-between gap-2">
+                        <label for="shade-day" class="form-label mb-0" data-i18n="clocks.day_label"></label>
+                        <span id="shade-day-text" class="fw-semibold"></span>
+                      </div>
+                      <input id="shade-day" class="form-range" type="range" min="0" max="364" step="1" />
+                    </div>
+                    <div>
+                      <div class="d-flex justify-content-between gap-2">
+                        <label for="shade-time" class="form-label mb-0" data-i18n="clocks.time_label"></label>
+                        <span id="shade-time-text" class="fw-semibold"></span>
+                      </div>
+                      <input id="shade-time" class="form-range" type="range" min="0" max="1435" step="5" />
+                    </div>
+                  </div>
+                  <div class="shade-buttons">
+                    <button id="shade-play-day" type="button" class="btn btn-sm btn-primary" data-shade-play="day"><i class="bi bi-play-fill" aria-hidden="true"></i> <span data-i18n="shade.play_day"></span></button>
+                    <button id="shade-play-year" type="button" class="btn btn-sm btn-primary" data-shade-play="year"><i class="bi bi-play-fill" aria-hidden="true"></i> <span data-i18n="shade.play_year"></span></button>
+                    <button id="shade-now" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="shade.now"></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-shade-time="sunrise" data-i18n="sun.sunrise"></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-shade-time="noon" data-i18n="sun.noon"></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-shade-time="sunset" data-i18n="sun.sunset"></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-shade-day="march" data-i18n="shade.turn_march" data-i18n-attr="title:solar.turn_march"></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-shade-day="june" data-i18n="shade.turn_june" data-i18n-attr="title:solar.turn_june"></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-shade-day="september" data-i18n="shade.turn_september" data-i18n-attr="title:solar.turn_september"></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-shade-day="december" data-i18n="shade.turn_december" data-i18n-attr="title:solar.turn_december"></button>
+                  </div>
+                </div>
+              </section>
+              <section class="card">
+                <div class="card-body">
+                  <h3 class="card-title" data-i18n="compare.heading"></h3>
+                  <div class="d-flex gap-2">
+                    <select id="compare-select" class="form-select" data-i18n-attr="aria-label:compare.select_label"></select>
+                    <button id="compare-clear" type="button" class="btn btn-outline-secondary" data-i18n="compare.clear" hidden></button>
+                  </div>
+                  <form id="compare-form" class="mt-2" autocomplete="off">
+                    <div class="input-group">
+                      <input id="compare-query" class="form-control" type="search" minlength="2" maxlength="120" required data-i18n-attr="placeholder:places.search_placeholder,aria-label:compare.search_label" />
+                      <button type="submit" class="btn btn-outline-primary" data-i18n="places.search_button"></button>
+                    </div>
+                  </form>
+                  <div id="compare-results" class="mt-2" aria-live="polite"></div>
+                  <button id="compare-save" type="button" class="btn btn-sm btn-outline-secondary mb-2" data-write hidden><i class="bi bi-bookmark-plus" aria-hidden="true"></i> <span data-i18n="compare.save"></span></button>
+                  <p id="compare-summary" class="fw-semibold mb-2" hidden></p>
+                  <table id="compare-table" class="table table-sm align-middle mb-2"></table>
+                  <div class="form-check form-switch mb-0">
+                    <input id="compare-clouds" class="form-check-input" type="checkbox" role="switch" checked />
+                    <label for="compare-clouds" class="form-check-label" data-i18n="compare.clouds"></label>
+                  </div>
+                  <p id="compare-note" class="form-text mb-0"></p>
+                </div>
+              </section>
+              <section class="card">
+                <div class="card-body">
+                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h3 class="card-title mb-0" data-i18n="compare.chart_heading"></h3>
+                    <select id="compare-metric" class="form-select form-select-sm w-auto" data-i18n-attr="aria-label:compare.metric_label">
+                      <option value="length" data-i18n="compare.metric_length"></option>
+                      <option value="strength" data-i18n="compare.metric_strength"></option>
+                      <option value="real" data-i18n="compare.metric_real"></option>
+                    </select>
+                  </div>
+                  <p id="compare-reading" class="small fw-semibold mb-1"></p>
+                  <div id="compare-legend" class="d-flex flex-wrap column-gap-3 small mb-2"></div>
+                  <div id="compare-chart" class="compare-chart"></div>
+                </div>
+              </section>
+              <section class="card">
+                <div class="card-body">
+                  <h3 class="card-title" data-i18n="shade.compass_heading"></h3>
+                  <p class="card-text small" data-i18n="shade.compass_about"></p>
+                  <div class="row g-3 align-items-center">
+                    <div id="shade-compass" class="col-sm-6"></div>
+                    <dl class="col-sm-6 mb-0">
+                      <dt class="small fw-normal text-body-secondary" data-i18n="shade.direction"></dt>
+                      <dd class="mb-2" id="shade-direction"></dd>
+                      <dt class="small fw-normal text-body-secondary" data-i18n="shade.altitude"></dt>
+                      <dd class="mb-2" id="shade-altitude"></dd>
+                      <dt class="small fw-normal text-body-secondary" data-i18n="shade.length"></dt>
+                      <dd class="mb-2" id="shade-length"></dd>
+                      <dt class="small fw-normal text-body-secondary" data-i18n="shade.toward"></dt>
+                      <dd class="mb-0" id="shade-toward"></dd>
+                    </dl>
                   </div>
                   <label for="shade-height" class="form-label mt-3" data-i18n="shade.height_label"></label>
                   <input id="shade-height" class="form-control sun-year-input" type="number" min="0" step="any" value="6" />
                   <p class="form-text mb-0" data-i18n="shade.height_help"></p>
                 </div>
-              </div>
+              </section>
             </div>
-          </section>
-          <div data-place-body hidden>
-          <section class="card">
-            <div class="card-body">
-              <h3 class="card-title" data-i18n="shade.globe_heading"></h3>
-              <p class="card-text" data-i18n="shade.globe_about"></p>
-              <div class="d-flex flex-wrap gap-3 small mb-3">
-                <span class="d-inline-flex align-items-center gap-1"><i class="sun-key sun-key-most" aria-hidden="true"></i><span data-i18n="shade.band_most"></span></span>
-                <span class="d-inline-flex align-items-center gap-1"><i class="sun-key sun-key-more" aria-hidden="true"></i><span data-i18n="shade.band_more"></span></span>
-                <span class="d-inline-flex align-items-center gap-1"><i class="sun-key sun-key-less" aria-hidden="true"></i><span data-i18n="shade.band_less"></span></span>
-                <span class="d-inline-flex align-items-center gap-1"><i class="sun-key sun-key-least" aria-hidden="true"></i><span data-i18n="shade.band_least"></span></span>
-              </div>
-              <div id="shade-globe" class="sun-globe"></div>
-              <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
-                <div class="d-flex align-items-center gap-2">
-                  <label for="shade-map" data-i18n="globe.map_label"></label>
-                  <select id="shade-map" class="form-select w-auto">
-                    <option value="satellite" data-i18n="globe.map_satellite"></option>
-                    <option value="streets" data-i18n="globe.map_streets"></option>
-                  </select>
-                </div>
-                <div class="form-check form-switch mb-0">
-                  <input id="shade-shading" class="form-check-input" type="checkbox" role="switch" />
-                  <label for="shade-shading" class="form-check-label" data-i18n="globe.shading"></label>
-                </div>
-                <div class="btn-group">
-                  <button id="shade-far" type="button" class="btn btn-outline-secondary" data-i18n="globe.far"></button>
-                  <button id="shade-near" type="button" class="btn btn-outline-secondary" data-i18n="globe.near"></button>
-                </div>
-              </div>
-              <p class="form-text mb-0 mt-2" data-i18n="globe.hint"></p>
-            </div>
-          </section>
           </div>
         </section>
 
@@ -2155,6 +2208,7 @@
   <script src="/js/globe.js"></script>
   <script src="/js/today.js"></script>
   <script src="/js/clocks.js"></script>
+  <script src="/js/compare.js"></script>
   <script src="/js/shade.js"></script>
   <script src="/js/glare.js"></script>
   <script src="/js/solar_system.js"></script>

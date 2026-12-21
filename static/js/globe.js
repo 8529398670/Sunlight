@@ -68,6 +68,8 @@ class GlobeView {
     this.scene.screenSpaceCameraController.maximumZoomDistance = Globe.farthest;
     this.widget.clock.shouldAnimate = false;
     this.points = this.scene.primitives.add( new Cesium.PointPrimitiveCollection() );
+    // The chosen place's color, and that of a second one compared with it.
+    this.pinColors = [ "#ffc145" , "#338ced" ];
     this.map = Dom.get( name + "-map" );
     this.map.addEventListener( "change" , () => this.setMap() );
     this.setMap();
@@ -78,8 +80,13 @@ class GlobeView {
     } );
     this.scene.globe.enableLighting = shading.checked;
     Dom.onPress( Dom.get( name + "-near" ) , () => ( this.route ? this.goToRoute() : this.goTo( 9000 ) ) );
-    Dom.onPress( Dom.get( name + "-far" ) , () => this.goTo( this.far() ) );
-    new ResizeObserver( () => this.draw() ).observe( holder );
+    Dom.onPress( Dom.get( name + "-far" ) , () => this.goToWhole() );
+    new ResizeObserver( () => {
+      // The whole Earth still fits when its frame changes, unless someone
+      // moved it since.
+      if ( this.fitted && Math.abs( this.widget.camera.positionCartographic.height - this.fitted ) < 1000 ) this.goToWhole();
+      else this.draw();
+    } ).observe( holder );
   }
 
   draw() {
@@ -98,10 +105,32 @@ class GlobeView {
     this.draw();
   }
 
-  // A picture laid over the whole Earth, above the map.
+  // A picture laid over the whole Earth, above the map, in place of the one
+  // before it. The new one loads unseen first, so the two never add up and the
+  // map never shows bare between them.
   async cover( picture ) {
-    this.widget.imageryLayers.addImageryProvider( await Cesium.SingleTileImageryProvider.fromUrl( picture ) );
+    const layers = this.widget.imageryLayers;
+    const next = layers.addImageryProvider( await Cesium.SingleTileImageryProvider.fromUrl( picture ) );
+    if ( this.covered ) {
+      next.alpha = 0;
+      this.draw();
+      await new Promise( ( resolve ) => { window.setTimeout( resolve , 150 ); } );
+      layers.remove( this.covered );
+      next.alpha = 1;
+    }
+    this.covered = next;
     this.draw();
+  }
+
+  // Calls run with the { lat , lon } of a click on the Earth.
+  onPick( run ) {
+    this.clicks = new Cesium.ScreenSpaceEventHandler( this.widget.canvas );
+    this.clicks.setInputAction( ( event ) => {
+      const spot = this.widget.camera.pickEllipsoid( event.position , Cesium.Ellipsoid.WGS84 );
+      if ( !spot ) return;
+      const { latitude , longitude } = Cesium.Cartographic.fromCartesian( spot );
+      run( { lat: Cesium.Math.toDegrees( latitude ) , lon: Cesium.Math.toDegrees( longitude ) } );
+    } , Cesium.ScreenSpaceEventType.LEFT_CLICK );
   }
 
   setTime( at ) {
@@ -112,15 +141,27 @@ class GlobeView {
   setPlace( place ) {
     if ( this.place === place ) return;
     this.place = place;
+    this.drawPins();
+    this.goToWhole();
+  }
+
+  // A second place beside the first, or null for none. The camera stays.
+  setOther( place ) {
+    if ( this.other === place ) return;
+    this.other = place;
+    this.drawPins();
+    this.draw();
+  }
+
+  drawPins() {
     this.points.removeAll();
-    this.points.add( {
+    [ this.place , this.other ].forEach( ( place , index ) => place && this.points.add( {
       position: Cesium.Cartesian3.fromDegrees( place.lon , place.lat , 10 ),
-      pixelSize: 9,
-      color: Cesium.Color.fromCssColorString( "#ffc145" ),
-      outlineColor: Cesium.Color.BLACK,
+      pixelSize: this.other ? 12 : 9,
+      color: Cesium.Color.fromCssColorString( this.pinColors[ index ] ),
+      outlineColor: this.other ? Cesium.Color.WHITE : Cesium.Color.BLACK,
       outlineWidth: 2,
-    } );
-    this.goTo( this.far() );
+    } ) );
   }
 
   // A drive, in the pieces it was answered in: [ { level , points } ],
@@ -191,7 +232,14 @@ class GlobeView {
     return Math.atan( Math.tan( this.scene.camera.frustum.fov / 2 ) * short * 0.9 );
   }
 
+  goToWhole() {
+    const height = this.far();
+    this.goTo( height );
+    this.fitted = height;
+  }
+
   goTo( height ) {
+    this.fitted = null;
     if ( !this.place ) return;
     Dom.movedOnPurpose();
     this.widget.camera.cancelFlight();

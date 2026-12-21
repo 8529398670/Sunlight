@@ -4158,6 +4158,39 @@
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": true,
+        "title": "How sunny a point on Earth really is"
+      },
+      "description": "Sunshine hours and the sun's energy in a typical year with clouds counted, from the last five whole years of Open-Meteo's past weather, and the time zone there. The point is rounded to a tenth of a degree before it is sent to Open-Meteo.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "lat": {
+            "description": "Required, -90 to 90.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "lon": {
+            "description": "Required, -180 to 180.",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "sun_climate",
+      "route": "GET /api/sun/climate",
+      "title": "How sunny a point on Earth really is"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
         "title": "Sun times at a place"
       },
       "description": "First light, sunrise, solar noon, sunset, last light and day length at one of your places, for up to 31 days from 1970 to 2100, with Willy Weather's own times for the coming days.",

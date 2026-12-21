@@ -1,20 +1,28 @@
 // The Sun and shade screen: which parts of the Earth get the most and the
-// least sun over a year, and where the sun stands over the chosen place.
+// least sun, over a year or on one day, and where the sun stands over the
+// chosen place. The second place beside it is compare.js.
 const Shade = {
   day: null,
   minutes: 720,
   globe: null,
+  // What plays: "day", "year" or null.
+  playing: null,
+  timer: null,
+  // "year" or "day": what the colors on the globe are for.
+  bandsFor: "year",
 
   init() {
-    Dom.get( "shade-day" ).addEventListener( "input" , ( event ) => {
-      this.day = ClockRules.addDays( this.day.slice( 0 , 4 ) + "-01-01" , Number( event.target.value ) );
-      this.paint();
-    } );
-    Dom.get( "shade-time" ).addEventListener( "input" , ( event ) => { this.minutes = Number( event.target.value ); this.paint(); } );
-    Dom.onPress( Dom.get( "shade-now" ) , () => { this.setNow(); this.paint(); } );
+    Dom.get( "shade-day" ).addEventListener( "input" , ( event ) => this.go( ClockRules.addDays( this.day.slice( 0 , 4 ) + "-01-01" , Number( event.target.value ) ) , this.minutes ) );
+    Dom.get( "shade-time" ).addEventListener( "input" , ( event ) => this.go( this.day , Number( event.target.value ) ) );
+    Dom.onPress( Dom.get( "shade-now" ) , () => { this.stop(); this.setNow(); this.paint(); } );
+    Dom.all( "[data-shade-play]" ).forEach( ( button ) => Dom.onPress( button , () => this.play( button.getAttribute( "data-shade-play" ) ) ) );
+    Dom.all( "[data-shade-day]" ).forEach( ( button ) => Dom.onPress( button , () => this.go( this.turn( button.getAttribute( "data-shade-day" ) ) , this.minutes ) ) );
+    Dom.all( "[data-shade-time]" ).forEach( ( button ) => Dom.onPress( button , () => this.goToSun( button.getAttribute( "data-shade-time" ) ) ) );
+    Dom.all( "input[name=shade-bands]" ).forEach( ( radio ) => radio.addEventListener( "change" , () => { this.bandsFor = radio.value; this.paint(); } ) );
     Dom.get( "shade-height" ).addEventListener( "input" , () => this.paint() );
-    window.addEventListener( "place" , () => { this.day = null; this.paint(); } );
-    window.addEventListener( "nav" , ( event ) => { if ( event.detail.screen === "shade" ) this.paint(); } );
+    window.addEventListener( "place" , () => { this.stop(); this.day = null; this.paint(); } );
+    window.addEventListener( "nav" , ( event ) => ( event.detail.screen === "shade" ? this.paint() : this.stop() ) );
+    Compare.init();
   },
 
   setNow() {
@@ -22,37 +30,95 @@ const Shade = {
     [ this.day , this.minutes ] = [ now.day , now.minutes ];
   },
 
+  // Someone picked a moment, so nothing plays on.
+  go( day , minutes ) {
+    this.stop();
+    [ this.day , this.minutes ] = [ day , minutes ];
+    this.paint();
+  },
+
+  // The day at the place of an equinox or a solstice this year.
+  turn( name ) {
+    return ClockRules.local( Places.current.timezone , SunMath.seasons( Number( this.day.slice( 0 , 4 ) ) )[ name ] ).day;
+  },
+
+  sunDay() {
+    const place = Places.current;
+    return SunMath.day( place , ClockRules.dayStart( ClockRules.zonePolicy( place.timezone , this.day ) , this.day ) );
+  },
+
+  // To this day's sunrise, noon or sunset. A sunset past midnight is on the
+  // next day's clock.
+  goToSun( name ) {
+    const at = this.sunDay()[ name ];
+    if ( at === null ) return;
+    const local = ClockRules.local( Places.current.timezone , at );
+    this.go( local.day , local.minutes );
+  },
+
+  play( what ) {
+    const before = this.playing;
+    this.stop();
+    if ( before === what ) return;
+    this.playing = what;
+    this.timer = window.setInterval( () => this.step() , 80 );
+    this.paintPlay();
+  },
+
+  stop() {
+    window.clearInterval( this.timer );
+    this.playing = null;
+    this.paintPlay();
+  },
+
+  // Ten minutes, or two days: each goes round in about fifteen seconds.
+  step() {
+    if ( this.playing === "day" ) {
+      this.minutes = ( Math.floor( this.minutes / 10 ) * 10 + 10 ) % 1440;
+    } else {
+      const year = this.day.slice( 0 , 4 );
+      this.day = ClockRules.addDays( year + "-01-01" , ( ClockRules.dayOfYear( this.day ) + 2 ) % ClockRules.daysIn( Number( year ) ) );
+    }
+    this.paint();
+  },
+
+  paintPlay() {
+    Dom.all( "[data-shade-play]" ).forEach( ( button ) => {
+      const what = button.getAttribute( "data-shade-play" );
+      const on = this.playing === what;
+      button.querySelector( "i" ).className = "bi " + ( on ? "bi-pause-fill" : "bi-play-fill" );
+      Dom.text( button.querySelector( "span" ) , I18n.get( on ? "shade.pause" : "shade.play_" + what ) );
+    } );
+  },
+
   async open() {
     this.opening = true;
-    this.globe = await Globe.create( "shade" );
-    if ( this.globe ) {
-      this.paint();
-      await this.globe.cover( this.bands() );
-    }
+    const globe = await Globe.create( "shade" );
+    if ( !globe ) return;
+    const style = window.getComputedStyle( document.documentElement );
+    globe.pinColors = [ "--place-one" , "--place-two" ].map( ( name ) => style.getPropertyValue( name ).trim() );
+    globe.onPick( ( spot ) => Compare.pickSpot( spot ) );
+    this.globe = globe;
+    this.paint();
   },
 
   // Sunlight over a year at the top of the air, for a latitude in degrees, as
   // a share of full sun: the mean over the year of each day's mean.
   yearly( latitude ) {
-    const radians = Math.PI / 180;
     const steps = 73;
     let sum = 0;
-    for ( let step = 0 ; step < steps ; step += 1 ) {
-      const tilt = 23.44 * radians * Math.sin( 2 * Math.PI * ( step + 0.5 ) / steps );
-      const place = latitude * radians;
-      const half = Math.acos( Math.max( -1 , Math.min( 1 , -Math.tan( place ) * Math.tan( tilt ) ) ) );
-      sum += ( half * Math.sin( place ) * Math.sin( tilt ) + Math.cos( place ) * Math.cos( tilt ) * Math.sin( half ) ) / Math.PI;
-    }
+    for ( let step = 0 ; step < steps ; step += 1 ) sum += SunMath.share( latitude , 23.44 * Math.sin( 2 * Math.PI * ( step + 0.5 ) / steps ) );
     return sum / steps;
   },
 
   // The sunniest and least sunny tenth of the Earth, then the rest of the
   // sunniest and least sunny three tenths, by area. A row of the picture
-  // stands for less ground the nearer it is to a pole.
-  kinds( rows ) {
+  // stands for less ground the nearer it is to a pole. sunAt answers how much
+  // sun a latitude gets.
+  kinds( rows , sunAt ) {
     const all = Array.from( { length: rows } , ( _ , row ) => {
       const latitude = 90 - 180 * ( row + 0.5 ) / rows;
-      return { row , sun: this.yearly( latitude ) , area: Math.cos( latitude * Math.PI / 180 ) };
+      return { row , sun: sunAt( latitude ) , area: Math.cos( latitude * Math.PI / 180 ) };
     } ).sort( ( a , b ) => b.sun - a.sun );
     const whole = all.reduce( ( sum , each ) => sum + each.area , 0 );
     const kinds = new Array( rows ).fill( "" );
@@ -65,17 +131,35 @@ const Shade = {
     return kinds;
   },
 
-  bands() {
+  bands( sunAt ) {
     const canvas = Dom.el( "canvas" , { attrs: { width: 4 , height: 720 } } );
     const pen = canvas.getContext( "2d" );
     const style = window.getComputedStyle( document.documentElement );
     pen.globalAlpha = 0.6;
-    this.kinds( canvas.height ).forEach( ( kind , row ) => {
+    this.kinds( canvas.height , sunAt ).forEach( ( kind , row ) => {
       if ( !kind ) return;
       pen.fillStyle = style.getPropertyValue( "--sun-band-" + kind ).trim();
       pen.fillRect( 0 , row , canvas.width , 1 );
     } );
     return canvas.toDataURL();
+  },
+
+  // Drawn again only once the sun has moved half a degree north or south, and
+  // one at a time: while one loads, only the newest after it is kept.
+  async paintBands() {
+    const tilt = Math.round( SunMath.overhead( new Date( ClockRules.wall( this.day , 720 ) ) ).latitude * 2 ) / 2;
+    this.bandsWanted = this.bandsFor === "year" ? "year" : tilt;
+    if ( this.covering ) return;
+    this.covering = true;
+    try {
+      while ( this.bandsShown !== this.bandsWanted ) {
+        const wanted = this.bandsWanted;
+        await this.globe.cover( this.bands( wanted === "year" ? this.yearly : ( latitude ) => SunMath.share( latitude , wanted ) ) );
+        this.bandsShown = wanted;
+      }
+    } finally {
+      this.covering = false;
+    }
   },
 
   paint() {
@@ -90,7 +174,7 @@ const Shade = {
     const slider = Dom.get( "shade-day" );
     slider.max = ClockRules.daysIn( year ) - 1;
     slider.value = ClockRules.dayOfYear( this.day );
-    const dayText = ClockRules.dayText( this.day , { month: "long" } );
+    const dayText = ClockRules.dayText( this.day , { month: "short" , weekday: undefined } );
     slider.setAttribute( "aria-valuetext" , dayText );
     Dom.text( Dom.get( "shade-day-text" ) , dayText );
     const time = Dom.get( "shade-time" );
@@ -99,10 +183,16 @@ const Shade = {
     const timeText = ClockRules.time( at , policy.offsetAt( at ) );
     time.setAttribute( "aria-valuetext" , timeText );
     Dom.text( Dom.get( "shade-time-text" ) , timeText );
+    const sun = this.sunDay();
+    Dom.all( "[data-shade-time]" ).forEach( ( button ) => { button.disabled = sun[ button.getAttribute( "data-shade-time" ) ] === null; } );
+    Dom.all( "[data-shade-day]" ).forEach( ( button ) => button.classList.toggle( "active" , this.turn( button.getAttribute( "data-shade-day" ) ) === this.day ) );
     this.paintCompass( place , policy , at );
+    Compare.paint( this.day );
     if ( this.globe ) {
       this.globe.setPlace( place );
+      this.globe.setOther( Compare.other );
       this.globe.setTime( at );
+      this.paintBands();
     }
   },
 

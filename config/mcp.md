@@ -105,6 +105,7 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`set_shortcuts`](#set_shortcuts) | [`POST /api/account/shortcuts`](api.md#post-apiaccountshortcuts) | any key | Change your keyboard shortcuts |
 | [`set_theme`](#set_theme) | [`POST /api/account/theme`](api.md#post-apiaccounttheme) | any key | Pick your theme |
 | [`set_themes`](#set_themes) | [`POST /api/account/themes`](api.md#post-apiaccountthemes) | any key | Replace your own themes |
+| [`sun_climate`](#sun_climate) | [`GET /api/sun/climate`](api.md#get-apisunclimate) | any key | How sunny a point on Earth really is |
 | [`sun_times`](#sun_times) | [`GET /api/sun/times`](api.md#get-apisuntimes) | any key | Sun times at a place |
 | [`whoami`](#whoami) | [`GET /api/me`](api.md#get-apime) | any key | Who am I |
 
@@ -1814,6 +1815,23 @@ Replace your whole list of color themes (1 to 40) and pick the one you use. them
 | `themes[].overrides` | map of string | no |  | Worked-out colors replaced by name: text, accent, accentFg, accentText, second, secondFg, secondText, link, navLink, background, surface, nested, chrome, bar (the bar across the top), barText, info, infoBorder, border, rowOdd and rowEven (alternating table rows), and for each button variant V (Secondary, Success, Danger, Warning, Info, Light, Dark) btnV, btnVFg and btnVText. Leaving one out puts the readable color back. |
 | `themes[].second` | string | yes |  | Says where you are: active nav item, headings, info. |
 | `themes[].surface` | string | no |  | Cards. Left out: the mode's own. |
+
+## sun_climate
+
+Sunshine hours and the sun's energy in a typical year with clouds counted, from the last five whole years of Open-Meteo's past weather, and the time zone there. The point is rounded to a tenth of a degree before it is sent to Open-Meteo.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/sun/climate`](api.md#get-apisunclimate) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `lat` | number or null | no |  | Required, -90 to 90. |
+| `lon` | number or null | no |  | Required, -180 to 180. |
 
 ## sun_times
 

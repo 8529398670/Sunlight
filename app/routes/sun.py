@@ -13,7 +13,7 @@ from starlette.requests import Request
 
 from app.apidocs import QUERY , Reply , route
 from app.apidocs import Request as RequestType
-from app.core import outbound , sun , willyweather
+from app.core import geocode , outbound , sun , willyweather
 from app.core.security import actor_from , scope_from
 from app.models import places
 from app.routes.helpers import Refused , get_config , get_store
@@ -118,3 +118,49 @@ def sun_times( request: Request , body: SunTimes ) -> SunTimesReply:
         for day , times in sun.sun_days( place.lat , place.lon , zone , first , body.days )
     ]
     return SunTimesReply( place_id=place.id , place=place.name , timezone=place.timezone , days=days , willyweather=_willy( request , place ) )
+
+
+class ClimateAt( RequestType ):
+    lat: Annotated[ float | None , QUERY , Meta( description="Required, -90 to 90." ) ] = None
+    lon: Annotated[ float | None , QUERY , Meta( description="Required, -180 to 180." ) ] = None
+
+
+class ClimateReply( Reply ):
+    """The lists have a value for each month, January first."""
+
+    timezone: Annotated[ str , Meta( description="IANA name of the time zone there." ) ]
+    state: Annotated[ Literal[ "ok" , "failed" ] , Meta( description="failed: the weather service did not answer, and the rest is empty." ) ]
+    first_year: int = 0
+    last_year: int = 0
+    sun_hours: Annotated[ list[ float ] , Meta( description="Hours of sunshine a day." ) ] = []
+    energy_kwh: Annotated[ list[ float ] , Meta( description="The sun's energy on level ground, in kWh per square meter a day." ) ] = []
+    sun_hours_year: Annotated[ float , Meta( description="Hours of sunshine in a year." ) ] = 0
+    energy_kwh_year: Annotated[ float , Meta( description="kWh per square meter in a year." ) ] = 0
+
+
+@route(
+    "GET /api/sun/climate" , summary="How sunny a point on Earth really is" ,
+    tag="Sun" , errors=( 409 , ) ,
+    description="Sunshine hours and the sun's energy in a typical year with clouds counted, from the last five whole years "
+    "of Open-Meteo's past weather, and the time zone there. The point is rounded to a tenth of a degree before it is sent to Open-Meteo." ,
+    mcp="sun_climate" , read_only=True ,
+)
+def sun_climate( request: Request , body: ClimateAt ) -> ClimateReply:
+    # False for a NaN too.
+    if body.lat is None or body.lon is None or not ( -90 <= body.lat <= 90 and -180 <= body.lon <= 180 ):
+        raise Refused( 400 , "lat must be -90 to 90 and lon -180 to 180" )
+    try:
+        zone = geocode.timezone_at( body.lat , body.lon )
+    except outbound.FetchError as error:
+        print( f"[climate] {error}" , flush=True )
+        raise Refused( 409 , "the time zone there could not be found; try again in a moment" ) from None
+    try:
+        found = geocode.climate_at( body.lat , body.lon )
+    except outbound.FetchError as error:
+        print( f"[climate] {error}" , flush=True )
+        return ClimateReply( timezone=zone , state="failed" )
+    return ClimateReply(
+        timezone=zone , state="ok" , first_year=found.first_year , last_year=found.last_year ,
+        sun_hours=[ round( value , 2 ) for value in found.sun_hours ] , energy_kwh=[ round( value , 2 ) for value in found.energy_kwh ] ,
+        sun_hours_year=round( found.sun_hours_year ) , energy_kwh_year=round( found.energy_kwh_year ) ,
+    )

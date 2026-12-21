@@ -5638,7 +5638,7 @@ Up to 8 cities matching a name or postal code, with their coordinates and time z
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
 | MCP tool | [`places_search`](mcp.md#places_search) |
-| Errors | 400, 401, 429, 503 |
+| Errors | 400, 401, 409, 429, 503 |
 
 **Parameters**
 
@@ -5928,7 +5928,40 @@ Asks the engine for a short drive in Ohio (Columbus to Delaware) with the key yo
 
 | Method | Path | Summary | Who may call |
 |---|---|---|---|
+| GET | [`/api/sun/climate`](#get-apisunclimate) | How sunny a point on Earth really is | browser session or API key, anyone signed in |
 | GET | [`/api/sun/times`](#get-apisuntimes) | Sun times at a place | browser session or API key, anyone signed in |
+
+### GET /api/sun/climate
+
+How sunny a point on Earth really is
+
+Sunshine hours and the sun's energy in a typical year with clouds counted, from the last five whole years of Open-Meteo's past weather, and the time zone there. The point is rounded to a tenth of a degree before it is sent to Open-Meteo.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`sun_climate`](mcp.md#sun_climate) |
+| Errors | 400, 401, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `lat` | query | number or null | no |  | Required, -90 to 90. |
+| `lon` | query | number or null | no |  | Required, -180 to 180. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `energy_kwh` | array of number | no |  | The sun's energy on level ground, in kWh per square meter a day. |
+| `energy_kwh_year` | number | no |  | kWh per square meter in a year. |
+| `first_year` | integer | no |  |  |
+| `last_year` | integer | no |  |  |
+| `state` | string | yes | one of `ok`, `failed` | failed: the weather service did not answer, and the rest is empty. |
+| `sun_hours` | array of number | no |  | Hours of sunshine a day. |
+| `sun_hours_year` | number | no |  | Hours of sunshine in a year. |
+| `timezone` | string | yes |  | IANA name of the time zone there. |
 
 ### GET /api/sun/times
 

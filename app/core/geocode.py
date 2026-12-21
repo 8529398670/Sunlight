@@ -5,6 +5,8 @@
 - addresses: a street address or a named place, through Photon and Nominatim,
   for the ends of a drive. They have no time zones; timezone_at asks Open-Meteo
   for one.
+- clouds_on and climate_at: the cloud forecast, and how sunny a place really
+  is, both from Open-Meteo.
 """
 from __future__ import annotations
 
@@ -15,6 +17,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import date , timedelta
 from typing import Any
 from urllib.parse import urlencode
 
@@ -311,6 +314,92 @@ def clouds_on( lat: float , lon: float , day: str , zone: str ) -> list[ int ]:
             _clouds.clear()
         _clouds[ key ] = ( time.monotonic() + CLOUDS_KEPT_SECONDS , found )
     return found
+
+
+CLIMATE_HOST = "archive-api.open-meteo.com"
+CLIMATE_YEARS = 5
+CLIMATE_KEPT_SECONDS = 30 * 24 * 60 * 60
+# A failure is remembered briefly, so a page that asks again does not hammer a
+# service that is down.
+CLIMATE_FAILURE_SECONDS = 5 * 60
+CLIMATES_MOST = 500
+MEGAJOULES_PER_KWH = 3.6
+
+
+@dataclass
+class Climate:
+    """What the weather let through in a typical year. The lists have a value
+    for each month, January first: the mean of its days."""
+
+    first_year: int
+    last_year: int
+    sun_hours: list[ float ]
+    energy_kwh: list[ float ]
+    sun_hours_year: float
+    energy_kwh_year: float
+
+
+_climates: dict[ tuple[ float , float , int ] , tuple[ float , Climate | None ] ] = {}
+
+
+def _monthly( days: list[ str ] , values: list[ Any ] , divide: float ) -> list[ float ]:
+    sums , counts = [ 0.0 ] * 12 , [ 0 ] * 12
+    for day , value in zip( days , values ):
+        if value is not None:
+            month = int( str( day )[ 5:7 ] ) - 1
+            sums[ month ] += float( value ) / divide
+            counts[ month ] += 1
+    # A month without a single day has no mean, so there is no year either.
+    return [ total / count for total , count in zip( sums , counts ) ]
+
+
+def climate_at( lat: float , lon: float ) -> Climate:
+    """Sunshine hours and the sun's energy on level ground, clouds counted:
+    the last whole years together. The point is rounded as for timezone_at."""
+    last = date.today().year - 1
+    # The newest days arrive about a week late.
+    if date.today() < date( last + 1 , 1 , 1 ) + timedelta( days=10 ):
+        last -= 1
+    key = ( round( lat , 1 ) , round( lon , 1 ) , last )
+    with _zones_lock:
+        until , held = _climates.get( key , ( 0.0 , None ) )
+    if time.monotonic() < until:
+        if held is None:
+            raise outbound.FetchError( f"{CLIMATE_HOST} failed a moment ago" )
+        return held
+    first = last - CLIMATE_YEARS + 1
+    found: Climate | None = None
+    try:
+        found = _ask_climate( key[ 0 ] , key[ 1 ] , first , last )
+    finally:
+        with _zones_lock:
+            if len( _climates ) >= CLIMATES_MOST:
+                _climates.clear()
+            _climates[ key ] = ( time.monotonic() + ( CLIMATE_KEPT_SECONDS if found else CLIMATE_FAILURE_SECONDS ) , found )
+    return found
+
+
+def _ask_climate( lat: float , lon: float , first: int , last: int ) -> Climate:
+    query = {
+        "latitude": lat , "longitude": lon , "start_date": f"{first}-01-01" , "end_date": f"{last}-12-31" ,
+        "daily": "sunshine_duration,shortwave_radiation_sum" , "timezone": "auto" ,
+    }
+    body , _ = outbound.fetch( CLIMATE_HOST , "/v1/archive?" + urlencode( query ) )
+    try:
+        daily = json.loads( body )[ "daily" ]
+        hours = _monthly( daily[ "time" ] , daily[ "sunshine_duration" ] , 3600 )
+        energy = _monthly( daily[ "time" ] , daily[ "shortwave_radiation_sum" ] , MEGAJOULES_PER_KWH )
+    except ( ValueError , KeyError , TypeError , IndexError , ZeroDivisionError ):
+        raise outbound.FetchError( f"{CLIMATE_HOST} sent something unreadable" ) from None
+
+    def year( means: list[ float ] ) -> float:
+        return sum( mean * days for mean , days in zip( means , MONTH_DAYS ) )
+
+    return Climate( first , last , hours , energy , year( hours ) , year( energy ) )
+
+
+# With February's share of a leap day.
+MONTH_DAYS = ( 31 , 28.25 , 31 , 30 , 31 , 30 , 31 , 31 , 30 , 31 , 30 , 31 )
 
 
 # What people type after the comma for a US state.

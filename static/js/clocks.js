@@ -48,7 +48,7 @@ const Clocks = {
   jumps() {
     const year = this.year();
     const zone = Places.current.timezone;
-    const local = ( at ) => new Date( at + ClockRules.offset( zone , at ) * ClockRules.minute ).toISOString().slice( 0 , 10 );
+    const local = ( at ) => ClockRules.local( zone , at ).day;
     const seasons = SunMath.seasons( year );
     const south = Places.current.lat < 0;
     const changes = ClockRules.changesIn( zone , year );

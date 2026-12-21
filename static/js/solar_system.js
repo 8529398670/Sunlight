@@ -97,16 +97,11 @@ const SolarSystem = {
     Pager.label( "solar-table" );
   },
 
-  // The latitude the Sun is straight above, north positive.
-  overhead( at ) {
-    return Astronomy.EquatorFromVector( Astronomy.RotateVector( Astronomy.Rotation_EQJ_EQD( at ) , Astronomy.GeoVector( Astronomy.Body.Sun , at , true ) ) ).dec;
-  },
-
   // From the side, the Sun to the right: the pole leans toward it in that
   // half's summer.
   paintEarth( at , year ) {
     const svg = SunMath.svg;
-    const lean = this.overhead( at );
+    const lean = SunMath.overhead( at ).latitude;
     const ring = ( latitude , kind ) => {
       const [ up , half ] = [ -70 * Math.sin( latitude * Math.PI / 180 ) , 70 * Math.cos( latitude * Math.PI / 180 ) ];
       return svg( "line" , { class: kind , x1: -half , x2: half , y1: up , y2: up } );

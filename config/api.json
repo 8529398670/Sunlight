@@ -20156,6 +20156,9 @@
           "401": {
             "$ref": "#/components/responses/E401"
           },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
           "429": {
             "$ref": "#/components/responses/E429"
           },
@@ -21093,6 +21096,121 @@
         "summary": "Can the server do real work",
         "tags": [
           "Monitoring"
+        ]
+      }
+    },
+    "/api/sun/climate": {
+      "get": {
+        "description": "Sunshine hours and the sun's energy in a typical year with clouds counted, from the last five whole years of Open-Meteo's past weather, and the time zone there. The point is rounded to a tenth of a degree before it is sent to Open-Meteo.",
+        "operationId": "get_api_sun_climate",
+        "parameters": [
+          {
+            "description": "Required, -90 to 90.",
+            "in": "query",
+            "name": "lat",
+            "schema": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Required, -180 to 180.",
+            "in": "query",
+            "name": "lon",
+            "schema": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "energy_kwh": {
+                      "description": "The sun's energy on level ground, in kWh per square meter a day.",
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    },
+                    "energy_kwh_year": {
+                      "description": "kWh per square meter in a year.",
+                      "type": "number"
+                    },
+                    "first_year": {
+                      "type": "integer"
+                    },
+                    "last_year": {
+                      "type": "integer"
+                    },
+                    "state": {
+                      "description": "failed: the weather service did not answer, and the rest is empty.",
+                      "enum": [
+                        "ok",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "sun_hours": {
+                      "description": "Hours of sunshine a day.",
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    },
+                    "sun_hours_year": {
+                      "description": "Hours of sunshine in a year.",
+                      "type": "number"
+                    },
+                    "timezone": {
+                      "description": "IANA name of the time zone there.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "timezone"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "How sunny a point on Earth really is",
+        "tags": [
+          "Sun"
         ]
       }
     },

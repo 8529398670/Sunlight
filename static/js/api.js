@@ -325,6 +325,7 @@ const Api = {
   renameDrive( id , name )     { return this.post( "/api/drives/" + encodeURIComponent( id ) + "/rename" , { name: name } ); },
   deleteDrive( id )            { return this.post( "/api/drives/" + encodeURIComponent( id ) + "/delete" ); },
   restoreDrive( id )           { return this.post( "/api/drives/" + encodeURIComponent( id ) + "/restore" ); },
+  sunClimate( lat , lon )      { return this.request( "/api/sun/climate" + this.query( { lat , lon } ) ); },
   sunTimes( placeId )          { return this.request( "/api/sun/times" + this.query( { place_id: placeId } ) ); },
 
   // Route providers: the services that plan the driving routes, and their keys.

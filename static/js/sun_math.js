@@ -65,6 +65,27 @@ const SunMath = {
     return height > this.horizon ? "day" : height > this.twilight ? "twilight" : "night";
   },
 
+  // The latitude the sun is straight above, north positive, and how far away
+  // it is in astronomical units.
+  overhead( at ) {
+    const sun = Astronomy.EquatorFromVector( Astronomy.RotateVector( Astronomy.Rotation_EQJ_EQD( at ) , Astronomy.GeoVector( Astronomy.Body.Sun , at , true ) ) );
+    return { latitude: sun.dec , distance: sun.dist };
+  },
+
+  // A day's sunlight at the top of the air, for a latitude and the latitude
+  // the sun is straight above, as a share of full sun day and night.
+  share( latitude , tilt ) {
+    const [ place , lean ] = [ latitude * Math.PI / 180 , tilt * Math.PI / 180 ];
+    const half = Math.acos( Math.max( -1 , Math.min( 1 , -Math.tan( place ) * Math.tan( lean ) ) ) );
+    return ( half * Math.sin( place ) * Math.sin( lean ) + Math.cos( place ) * Math.cos( lean ) * Math.sin( half ) ) / Math.PI;
+  },
+
+  // The same in kWh on a square meter, on a day.
+  strength( latitude , day ) {
+    const sun = this.overhead( new Date( ClockRules.wall( day , 720 ) ) );
+    return 1.361 * 24 * this.share( latitude , sun.latitude ) / ( sun.distance * sun.distance );
+  },
+
   // The year's four turning points, as moments.
   seasons( year ) {
     const found = Astronomy.Seasons( year );

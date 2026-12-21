@@ -3,7 +3,7 @@
 //
 // A screen that needs a place marks its section data-needs-place, and hears
 // "place" on window when another is chosen. With none saved, the bar asks for
-// one and the screen waits.
+// one and the screen waits. "places" says the list was read again.
 const Places = {
   list: [],
   current: null,
@@ -27,6 +27,7 @@ const Places = {
     this.current = this.list.find( ( place ) => place.id === wanted ) || this.list.find( ( place ) => place.is_default ) || null;
     this.paint();
     if ( !before || !this.current || before.id !== this.current.id ) this.tell();
+    window.dispatchEvent( new CustomEvent( "places" ) );
   },
 
   tell() {
@@ -66,12 +67,16 @@ const Places = {
     Dom.text( Dom.get( "place-default-text" ) , I18n.get( this.current.is_default ? "places.is_default" : "places.make_default" ) );
   },
 
-  async onSearch( event ) {
+  onSearch( event ) {
     event.preventDefault();
-    const results = Dom.get( "place-results" );
+    return this.search( Dom.get( "place-query" ).value.trim() , Dom.get( "place-results" ) , ( place ) => this.pick( place ) );
+  },
+
+  // Lists what matches words in results; a click on one calls pick with it.
+  async search( words , results , pick ) {
     const say = ( text ) => Dom.swap( results , Dom.el( "p" , { class: "text-body-secondary mb-0" , text } ) );
     try {
-      const answer = await Api.searchPlaces( Dom.get( "place-query" ).value.trim() );
+      const answer = await Api.searchPlaces( words );
       if ( !answer.places.length ) return say( I18n.get( "places.nothing_found" ) );
       Dom.swap( results , Dom.el( "div" , { class: "list-group" , children: answer.places.map( ( place ) => Dom.el( "button" , {
         class: "list-group-item list-group-item-action",
@@ -80,32 +85,45 @@ const Places = {
           Dom.el( "span" , { class: "d-block" , text: this.label( place ) } ),
           Dom.el( "span" , { class: "d-block small text-body-secondary" , text: this.position( place ) } ),
         ],
-        on: { click: () => this.pick( place ) },
+        on: { click: () => pick( place ) },
       } ) ) } ) );
     } catch ( error ) {
       say( Dom.worded( error ) );
     }
   },
 
+  // The saved place where found is, if there is one.
+  sameAs( found ) {
+    return this.list.find( ( place ) => Math.abs( place.lat - found.lat ) < 0.005 && Math.abs( place.lon - found.lon ) < 0.005 );
+  },
+
   async pick( found ) {
-    const same = this.list.find( ( place ) => Math.abs( place.lat - found.lat ) < 0.005 && Math.abs( place.lon - found.lon ) < 0.005 );
+    const same = this.sameAs( found );
     Dom.clear( Dom.get( "place-results" ) );
     Dom.get( "place-query" ).value = "";
     Undo.saved( Dom.get( "place-search-form" ) );
     if ( same ) return this.choose( same.id );
     try {
-      const before = this.current && this.current.id;
-      const saved = await Api.savePlace( found );
-      await this.load( saved.id );
-      Undo.record( {
-        label: I18n.get( "undo.place_saved" ),
-        toast: true,
-        undo: async () => { await Api.deletePlace( saved.id ); await this.load( before ); },
-        redo: async () => { await Api.restorePlace( saved.id ); await this.load( saved.id ); },
-      } );
+      await this.add( found , true );
     } catch ( error ) {
       App.showError( Dom.worded( error ) );
     }
+    return undefined;
+  },
+
+  // Saves a place, and with choose makes it the one the screens show.
+  async add( found , choose ) {
+    const before = this.current && this.current.id;
+    const saved = await Api.savePlace( found );
+    const after = choose ? saved.id : before;
+    await this.load( after );
+    Undo.record( {
+      label: I18n.get( "undo.place_saved" ),
+      toast: true,
+      undo: async () => { await Api.deletePlace( saved.id ); await this.load( before ); },
+      redo: async () => { await Api.restorePlace( saved.id ); await this.load( after ); },
+    } );
+    return saved;
   },
 
   async change( label , toast , work , back ) {

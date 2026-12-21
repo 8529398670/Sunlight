@@ -1009,6 +1009,51 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .glare-recent-row { padding: 0; }
 .glare-recent-row > button:first-child { flex: 1 1 auto; min-width: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 
+/* Sun and shade: the globe and the day and time stay in view. */
+:root { --place-one: #f47230; --place-two: #257de0; }
+:root[data-bs-theme="dark"] { --place-one: #e76624; --place-two: #338ced; }
+.place-key { flex: none; width: 0.75rem; height: 0.75rem; border-radius: 50%; }
+.place-key-one { background: var(--place-one); }
+.place-key-two { background: var(--place-two); }
+.shade-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.shade-buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.shade-globe-card .sun-globe { height: 45vh; }
+.shade-globe-card .btn-group .btn { display: inline-flex; align-items: center; }
+@media (max-width: 1199.98px) {
+  .shade-view { padding-bottom: 11rem; }
+  .shade-controls { position: fixed; inset-inline: 0; bottom: 0; z-index: 1010; border-radius: 0; border-width: 1px 0 0; }
+  .shade-controls .card-body { padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); }
+  .shade-buttons { flex-wrap: nowrap; overflow-x: auto; }
+  .shade-buttons .btn { flex: none; }
+}
+@media (min-width: 1200px) {
+  .shade-globe-card, .shade-controls { position: sticky; top: calc(var(--app-navbar-height) + 1rem); }
+  /* What scrolls past goes under the day and time, and its edge above them. */
+  .shade-controls { z-index: 5; }
+  .shade-controls::before { content: ""; position: absolute; inset: -1.1rem -0.5rem auto; height: 1.1rem; background: var(--app-bg); }
+  .shade-globe-card { height: min(calc(100dvh - var(--app-navbar-height) - 2rem), 46rem); }
+  .shade-globe-card .card-body { display: flex; flex-direction: column; min-height: 0; }
+  .shade-globe-card .sun-globe { flex: 1 1 0; height: auto; min-height: 12rem; }
+}
+
+/* Two places side by side. */
+#compare-table { font-size: 0.9rem; }
+#compare-table th, #compare-table td { overflow-wrap: anywhere; }
+#compare-table th { text-transform: none; letter-spacing: 0; font-size: inherit; }
+#compare-table tbody th { font-weight: 400; }
+#compare-table .compare-group th { padding-top: 0.6rem; font-size: 0.8rem; color: var(--bs-secondary-color); }
+.compare-chart { display: grid; grid-template-columns: auto 1fr; column-gap: 0.4rem; font-size: 0.75rem; color: var(--bs-secondary-color); }
+.compare-axis { display: flex; flex-direction: column; justify-content: space-between; text-align: end; white-space: nowrap; }
+.compare-plot { display: block; width: 100%; height: 11rem; cursor: pointer; touch-action: pan-y; }
+.compare-months { grid-column: 2; display: flex; }
+.compare-months span { flex: 1 1 0; text-align: center; overflow: hidden; }
+.compare-grid { stroke: var(--app-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.compare-line { fill: none; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.compare-line-one { stroke: var(--place-one); }
+.compare-line-two { stroke: var(--place-two); }
+.compare-day { stroke: var(--app-text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.compare-over { stroke: var(--app-text); stroke-opacity: 0.5; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+
 /* Drawings: the sun compass and the solar system. */
 .sun-compass, .solar-svg { display: block; width: 100%; max-height: 26rem; margin-inline: auto; }
 .sun-dial { fill: var(--app-nested); stroke: var(--app-border); }

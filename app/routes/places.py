@@ -90,7 +90,7 @@ class SearchPlacesReply( Reply ):
 
 @route(
     "GET /api/places/search" , summary="Search for a place" ,
-    tag="Places" ,
+    tag="Places" , errors=( 409 , ) ,
     description="Up to 8 cities matching a name or postal code, with their coordinates and time zones. "
     "What you search for is sent to Open-Meteo's place search." ,
     mcp_note="Save one with places_save to get its sun times." ,
@@ -103,7 +103,7 @@ def search_places( request: Request , body: SearchPlaces ) -> SearchPlacesReply:
         found = geocode.search( body.q.strip() )
     except outbound.FetchError as error:
         print( f"[places] {error}" , flush=True )
-        raise Refused( 503 , "the place search did not answer; try again in a moment" ) from None
+        raise Refused( 409 , "the place search did not answer; try again in a moment" ) from None
     return SearchPlacesReply( places=[ FoundPlace( name=each.name , region=each.region , country=each.country , lat=each.lat , lon=each.lon , timezone=each.timezone ) for each in found ] )
 
 
