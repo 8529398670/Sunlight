@@ -1,0 +1,94 @@
+// The sun's day at a place, from Astronomy Engine (vendor/astronomy.js). The
+// server's app/core/sun.py is the same, with the same library.
+//
+// A day is anchored on its solar noon: sunrise is the one before it and sunset
+// the one after, so a sunset past midnight in a northern summer still belongs
+// to the day it ends. First and last light are civil twilight.
+const SunMath = {
+  twilight: -6,
+  horizon: -0.833,
+  days: new Map(),
+
+  observer( place ) {
+    return new Astronomy.Observer( place.lat , place.lon , 0 );
+  },
+
+  // Moments in milliseconds, null where the sun does not do that. always is
+  // "up" or "down" when it neither rises nor sets. midnight is the start of
+  // the day at the place.
+  day( place , midnight ) {
+    const key = place.lat + " " + place.lon + " " + midnight;
+    const kept = this.days.get( key );
+    if ( kept ) return kept;
+    const observer = this.observer( place );
+    const sun = Astronomy.Body.Sun;
+    const noon = Astronomy.SearchHourAngle( sun , observer , 0 , new Date( midnight ) , 1 ).time;
+    const before = noon.AddDays( -0.5 );
+    const at = ( time ) => ( time ? time.date.getTime() : null );
+    const result = {
+      noon: at( noon ),
+      sunrise: at( Astronomy.SearchRiseSet( sun , observer , 1 , before , 0.5 ) ),
+      sunset: at( Astronomy.SearchRiseSet( sun , observer , -1 , noon , 0.5 ) ),
+      firstLight: at( Astronomy.SearchAltitude( sun , observer , 1 , before , 0.5 , this.twilight ) ),
+      lastLight: at( Astronomy.SearchAltitude( sun , observer , -1 , noon , 0.5 , this.twilight ) ),
+      noonHeight: this.position( place , at( noon ) ).height,
+      always: "",
+    };
+    const half = 43200000;
+    if ( result.sunrise === null && result.sunset === null ) result.always = result.noonHeight > this.horizon ? "up" : "down";
+    // Daylight and twilight as spans, open ends closed at half a day.
+    const span = ( from , to , whole ) => {
+      if ( from === null && to === null ) return whole ? [ result.noon - half , result.noon + half ] : null;
+      return [ from === null ? result.noon - half : from , to === null ? result.noon + half : to ];
+    };
+    result.light = span( result.sunrise , result.sunset , result.always === "up" );
+    result.twilight = span( result.firstLight , result.lastLight , result.noonHeight > this.twilight );
+    result.length = result.light ? result.light[ 1 ] - result.light[ 0 ] : 0;
+    if ( this.days.size > 3000 ) this.days.clear();
+    this.days.set( key , result );
+    return result;
+  },
+
+  // Where the sun is: height above the horizon in degrees, without
+  // refraction, and direction in degrees clockwise from north.
+  position( place , at ) {
+    const when = new Date( at );
+    const observer = this.observer( place );
+    const sky = Astronomy.Equator( Astronomy.Body.Sun , when , observer , true , true );
+    const seen = Astronomy.Horizon( when , observer , sky.ra , sky.dec );
+    return { height: seen.altitude , direction: seen.azimuth };
+  },
+
+  // "day", "twilight" or "night".
+  state( place , at ) {
+    const height = this.position( place , at ).height;
+    return height > this.horizon ? "day" : height > this.twilight ? "twilight" : "night";
+  },
+
+  // The year's four turning points, as moments.
+  seasons( year ) {
+    const found = Astronomy.Seasons( year );
+    return {
+      march: found.mar_equinox.date.getTime(),
+      june: found.jun_solstice.date.getTime(),
+      september: found.sep_equinox.date.getTime(),
+      december: found.dec_solstice.date.getTime(),
+    };
+  },
+
+  lengthText( milliseconds ) {
+    const minutes = Math.round( milliseconds / 60000 );
+    return I18n.get( "sun.length" ).replace( "{hours}" , Math.floor( minutes / 60 ) ).replace( "{minutes}" , minutes % 60 );
+  },
+
+  compass( degrees ) {
+    return I18n.get( "sun.compass_" + [ "n" , "ne" , "e" , "se" , "s" , "sw" , "w" , "nw" ][ Math.round( degrees / 45 ) % 8 ] );
+  },
+
+  svg( tag , attrs , children ) {
+    const node = document.createElementNS( "http://www.w3.org/2000/svg" , tag );
+    Object.entries( attrs || {} ).forEach( ( [ name , value ] ) => node.setAttribute( name , value ) );
+    ( children || [] ).forEach( ( child ) => node.append( child ) );
+    return node;
+  },
+};

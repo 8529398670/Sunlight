@@ -1,0 +1,166 @@
+// The Sun and shade screen: which parts of the Earth get the most and the
+// least sun over a year, and where the sun stands over the chosen place.
+const Shade = {
+  day: null,
+  minutes: 720,
+  globe: null,
+
+  init() {
+    Dom.get( "shade-day" ).addEventListener( "input" , ( event ) => {
+      this.day = ClockRules.addDays( this.day.slice( 0 , 4 ) + "-01-01" , Number( event.target.value ) );
+      this.paint();
+    } );
+    Dom.get( "shade-time" ).addEventListener( "input" , ( event ) => { this.minutes = Number( event.target.value ); this.paint(); } );
+    Dom.onPress( Dom.get( "shade-now" ) , () => { this.setNow(); this.paint(); } );
+    Dom.get( "shade-height" ).addEventListener( "input" , () => this.paint() );
+    window.addEventListener( "place" , () => { this.day = null; this.paint(); } );
+    window.addEventListener( "nav" , ( event ) => { if ( event.detail.screen === "shade" ) this.paint(); } );
+  },
+
+  setNow() {
+    const now = ClockRules.now( Places.current.timezone );
+    [ this.day , this.minutes ] = [ now.day , now.minutes ];
+  },
+
+  async open() {
+    this.opening = true;
+    this.globe = await Globe.create( "shade" );
+    if ( this.globe ) {
+      this.paint();
+      await this.globe.cover( this.bands() );
+    }
+  },
+
+  // Sunlight over a year at the top of the air, for a latitude in degrees, as
+  // a share of full sun: the mean over the year of each day's mean.
+  yearly( latitude ) {
+    const radians = Math.PI / 180;
+    const steps = 73;
+    let sum = 0;
+    for ( let step = 0 ; step < steps ; step += 1 ) {
+      const tilt = 23.44 * radians * Math.sin( 2 * Math.PI * ( step + 0.5 ) / steps );
+      const place = latitude * radians;
+      const half = Math.acos( Math.max( -1 , Math.min( 1 , -Math.tan( place ) * Math.tan( tilt ) ) ) );
+      sum += ( half * Math.sin( place ) * Math.sin( tilt ) + Math.cos( place ) * Math.cos( tilt ) * Math.sin( half ) ) / Math.PI;
+    }
+    return sum / steps;
+  },
+
+  // The sunniest and least sunny tenth of the Earth, then the rest of the
+  // sunniest and least sunny three tenths, by area. A row of the picture
+  // stands for less ground the nearer it is to a pole.
+  kinds( rows ) {
+    const all = Array.from( { length: rows } , ( _ , row ) => {
+      const latitude = 90 - 180 * ( row + 0.5 ) / rows;
+      return { row , sun: this.yearly( latitude ) , area: Math.cos( latitude * Math.PI / 180 ) };
+    } ).sort( ( a , b ) => b.sun - a.sun );
+    const whole = all.reduce( ( sum , each ) => sum + each.area , 0 );
+    const kinds = new Array( rows ).fill( "" );
+    let passed = 0;
+    all.forEach( ( each ) => {
+      const share = ( passed + each.area / 2 ) / whole;
+      passed += each.area;
+      kinds[ each.row ] = share <= 0.1 ? "most" : share <= 0.3 ? "more" : share >= 0.9 ? "least" : share >= 0.7 ? "less" : "";
+    } );
+    return kinds;
+  },
+
+  bands() {
+    const canvas = Dom.el( "canvas" , { attrs: { width: 4 , height: 720 } } );
+    const pen = canvas.getContext( "2d" );
+    const style = window.getComputedStyle( document.documentElement );
+    pen.globalAlpha = 0.6;
+    this.kinds( canvas.height ).forEach( ( kind , row ) => {
+      if ( !kind ) return;
+      pen.fillStyle = style.getPropertyValue( "--sun-band-" + kind ).trim();
+      pen.fillRect( 0 , row , canvas.width , 1 );
+    } );
+    return canvas.toDataURL();
+  },
+
+  paint() {
+    if ( !Places.current || Nav.current() !== "shade" ) return;
+    if ( !this.day ) this.setNow();
+    if ( !this.opening ) this.open();
+    const place = Places.current;
+    const year = Number( this.day.slice( 0 , 4 ) );
+    const policy = ClockRules.policies( place.timezone , year ).current;
+    const found = ClockRules.moments( policy , this.day , this.minutes );
+    const at = found.at.length ? found.at[ 0 ] : found.skipped.at;
+    const slider = Dom.get( "shade-day" );
+    slider.max = ClockRules.daysIn( year ) - 1;
+    slider.value = ClockRules.dayOfYear( this.day );
+    const dayText = ClockRules.dayText( this.day , { month: "long" } );
+    slider.setAttribute( "aria-valuetext" , dayText );
+    Dom.text( Dom.get( "shade-day-text" ) , dayText );
+    const time = Dom.get( "shade-time" );
+    time.value = this.minutes;
+    // What the clock really says, also inside a skipped hour.
+    const timeText = ClockRules.time( at , policy.offsetAt( at ) );
+    time.setAttribute( "aria-valuetext" , timeText );
+    Dom.text( Dom.get( "shade-time-text" ) , timeText );
+    this.paintCompass( place , policy , at );
+    if ( this.globe ) {
+      this.globe.setPlace( place );
+      this.globe.setTime( at );
+    }
+  },
+
+  // How long a shadow is, for the height of what casts it, or null with the
+  // sun down.
+  shadow( tall , height ) {
+    return height > 0.1 ? tall / Math.tan( height * Math.PI / 180 ) : null;
+  },
+
+  paintCompass( place , policy , at ) {
+    const sun = SunMath.position( place , at );
+    const day = SunMath.day( place , ClockRules.dayStart( policy , this.day ) );
+    const up = sun.height > 0;
+    const degrees = ( value ) => Math.round( value ) + "°";
+    Dom.text( Dom.get( "shade-direction" ) , SunMath.compass( sun.direction ) + " (" + degrees( sun.direction ) + ")" );
+    Dom.text( Dom.get( "shade-altitude" ) , up ? degrees( sun.height ) : I18n.get( "shade.down" ) );
+    const tall = Number( Dom.get( "shade-height" ).value );
+    const long = tall > 0 ? this.shadow( tall , sun.height ) : null;
+    const away = ( sun.direction + 180 ) % 360;
+    Dom.text( Dom.get( "shade-length" ) , long === null ? I18n.get( "sun.none" ) : long.toLocaleString( [] , { maximumFractionDigits: long < 100 ? 1 : 0 } ) );
+    Dom.text( Dom.get( "shade-toward" ) , long === null ? I18n.get( "sun.none" ) : SunMath.compass( away ) );
+
+    // Seen from above, north up: the horizon is the rim, overhead the middle.
+    const spot = ( direction , height ) => {
+      const reach = 90 - Math.max( 0 , height );
+      return [ reach * Math.sin( direction * Math.PI / 180 ) , -reach * Math.cos( direction * Math.PI / 180 ) ];
+    };
+    const svg = SunMath.svg;
+    const parts = [
+      svg( "circle" , { class: "sun-dial" , r: 90 } ),
+      svg( "circle" , { class: "sun-dial-ring" , r: 60 } ),
+      svg( "circle" , { class: "sun-dial-ring" , r: 30 } ),
+    ];
+    [ "n" , "ne" , "e" , "se" , "s" , "sw" , "w" , "nw" ].forEach( ( name , index ) => {
+      const [ x , y ] = spot( index * 45 , 0 );
+      if ( index % 2 ) parts.push( svg( "line" , { class: "sun-dial-ring" , x1: x * 0.94 , y1: y * 0.94 , x2: x , y2: y } ) );
+      else parts.push( svg( "text" , { class: "sun-dial-text" , x: x * 1.12 , y: y * 1.12 } , [ I18n.get( "sun.compass_" + name ) ] ) );
+    } );
+    if ( day.light ) {
+      const points = [];
+      for ( let step = 0 ; step <= 96 ; step += 1 ) {
+        const where = SunMath.position( place , day.light[ 0 ] + ( day.light[ 1 ] - day.light[ 0 ] ) * step / 96 );
+        points.push( spot( where.direction , where.height ).map( ( value ) => value.toFixed( 2 ) ).join( "," ) );
+      }
+      parts.push( svg( "polyline" , { class: "sun-path" , points: points.join( " " ) } ) );
+    }
+    if ( up ) {
+      const [ x , y ] = spot( sun.direction , sun.height );
+      // The shadow's reach is squeezed to fit: the number beside it is exact.
+      const ratio = Math.min( 1 , 1 / Math.tan( Math.max( 1 , sun.height ) * Math.PI / 180 ) / 4 );
+      const reach = 8 + 74 * ratio;
+      parts.push(
+        svg( "line" , { class: "sun-shadow" , x1: 0 , y1: 0 , x2: reach * Math.sin( away * Math.PI / 180 ) , y2: -reach * Math.cos( away * Math.PI / 180 ) } ),
+        svg( "line" , { class: "sun-ray" , x1: 0 , y1: 0 , x2: x , y2: y } ),
+        svg( "circle" , { class: "sun-disc" , cx: x , cy: y , r: 7 } ) );
+    }
+    parts.push( svg( "circle" , { class: "sun-post" , r: 3 } ) );
+    Dom.swap( Dom.get( "shade-compass" ) , svg( "svg" , { class: "sun-compass" , viewBox: "-112 -112 224 224" , role: "img" ,
+      "aria-label": I18n.get( "shade.compass_label" ) } , parts ) );
+  },
+};
