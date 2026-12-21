@@ -751,10 +751,10 @@
         </section>
 
         <!-- When the sun is in the driver's eyes on a drive (js/glare.js). -->
-        <section class="view view-wide" data-view="glare" data-path="/glare" data-item-path="/glare" id="glare-panel" hidden>
+        <section class="view view-fill" data-view="glare" data-path="/glare" data-item-path="/glare" id="glare-panel" hidden>
           <h2 class="view-title" data-i18n="glare.heading"></h2>
           <p class="view-description" data-i18n="glare.description"></p>
-          <section class="card">
+          <section class="card glare-form-card">
             <div class="card-body">
               <form id="glare-form" autocomplete="off">
                 <!-- Once a drive is checked, one line stands for its places. -->
@@ -764,7 +764,7 @@
                 </div>
                 <div id="glare-edit" class="mb-3">
                 <div class="row g-3">
-                <div class="col-lg-6">
+                <div class="col-lg-6 col-xl-4">
                   <label for="glare-start" class="form-label" data-i18n="glare.start_label"></label>
                   <div class="input-group glare-end">
                     <input id="glare-start" class="form-control" type="text" maxlength="200" required data-no-track data-i18n-attr="placeholder:glare.placeholder" />
@@ -774,7 +774,7 @@
                   <button id="glare-here" type="button" class="btn btn-sm btn-outline-secondary mt-2" hidden></button>
                   <div id="glare-start-results" class="mt-2" aria-live="polite"></div>
                 </div>
-                <div class="col-lg-6">
+                <div class="col-lg-6 col-xl-4">
                   <label for="glare-end" class="form-label" data-i18n="glare.end_label"></label>
                   <div class="input-group glare-end">
                     <input id="glare-end" class="form-control" type="text" maxlength="200" required data-no-track data-i18n-attr="placeholder:glare.placeholder" />
@@ -783,23 +783,23 @@
                   </div>
                   <div id="glare-end-results" class="mt-2" aria-live="polite"></div>
                 </div>
-                <div class="col-12">
+                <div class="col-12 order-xl-last">
                   <div id="glare-stops" role="group" data-i18n-attr="aria-label:glare.stops_label"></div>
                   <button id="glare-add-stop" type="button" class="btn btn-sm btn-outline-secondary"><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="glare.add_stop"></span></button>
                 </div>
-                <div class="col-sm-6">
+                <div class="col-sm-6 col-xl-4">
                   <label for="glare-engine" class="form-label" data-i18n="glare.engine_label"></label>
                   <select id="glare-engine" class="form-select"></select>
                 </div>
                 </div>
                 <p class="form-text mb-0 mt-3" data-i18n="glare.privacy"></p>
                 </div>
-                <div class="row g-3">
-                <div class="col-md-3">
+                <div class="row g-3 glare-when">
+                <div class="col-md-3 col-xl-2">
                   <label for="glare-date" class="form-label" data-i18n="glare.date_label"></label>
                   <input id="glare-date" class="form-control" type="date" min="1970-01-01" max="2100-12-31" required />
                 </div>
-                <div class="col-md-9">
+                <div class="col-md-9 col-xl-10">
                   <div class="d-flex align-items-center gap-2 mb-1">
                     <label for="glare-slider" class="form-label mb-0" data-i18n="glare.time_label"></label>
                     <input id="glare-time" class="form-control w-auto" type="time" required data-i18n-attr="aria-label:glare.time_exact" />
@@ -810,10 +810,10 @@
                 </div>
                 <p id="glare-no-service" class="alert alert-warning mt-3 mb-0" data-i18n="glare.no_service" hidden></p>
                 <p id="glare-problem" class="alert alert-danger mt-3 mb-0" role="alert" hidden></p>
-                <div class="d-flex flex-wrap gap-2 mt-3">
+                <div class="glare-buttons d-flex flex-wrap gap-2 mt-3">
                   <button id="glare-check" type="submit" class="btn btn-primary" data-i18n="glare.check"></button>
                   <button id="glare-edit-toggle" type="button" class="btn btn-outline-secondary" aria-expanded="true" aria-controls="glare-edit" hidden><i class="bi bi-pencil" aria-hidden="true"></i> <span data-i18n="glare.edit"></span></button>
-                  <button id="glare-swap" type="button" class="btn btn-outline-secondary"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> <span data-i18n="glare.swap"></span></button>
+                  <button id="glare-swap" type="button" class="btn btn-outline-secondary" data-i18n-attr="title:glare.swap"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> <span data-i18n="glare.swap"></span></button>
                   <button id="glare-save" type="button" class="btn btn-outline-secondary" data-write><i class="bi bi-bookmark" aria-hidden="true"></i> <span data-i18n="glare.save"></span></button>
                 </div>
               </form>
@@ -835,7 +835,7 @@
             <section id="glare-routes-card" class="card" hidden>
               <div class="card-body">
                 <h3 id="glare-routes-heading" class="card-title"></h3>
-                <div id="glare-routes" class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-2"></div>
+                <div id="glare-routes" class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-2"></div>
               </div>
             </section>
             <section class="card">

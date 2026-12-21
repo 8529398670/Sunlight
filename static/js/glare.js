@@ -285,6 +285,7 @@ const Glare = {
     const button = Dom.get( "glare-save" );
     button.disabled = saved;
     Dom.text( button.querySelector( "span" ) , I18n.get( saved ? "glare.saved" : "glare.save" ) );
+    button.title = I18n.get( saved ? "glare.saved" : "glare.save" );
     if ( drive ) this.openId = drive.id;
     this.paintLine();
     if ( drive || !this.missing().length ) Nav.setItem( "glare" , drive ? drive.id : "" );
@@ -317,6 +318,7 @@ const Glare = {
     Dom.show( toggle , Boolean( this.answer ) );
     toggle.setAttribute( "aria-expanded" , String( open ) );
     Dom.text( toggle.querySelector( "span" ) , I18n.get( open ? "glare.done" : "glare.edit" ) );
+    toggle.title = I18n.get( open ? "glare.done" : "glare.edit" );
     if ( !open && ( part.contains( focused ) || focused === check ) ) toggle.focus( { preventScroll: true } );
     Dom.show( part , open );
     Dom.show( check , open );
