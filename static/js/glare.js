@@ -43,17 +43,22 @@ const Glare = {
     Dom.get( "glare-time" ).addEventListener( "change" , () => { this.setTime( this.minutesOf( Dom.get( "glare-time" ).value ) ); this.again(); } );
     Dom.get( "glare-date" ).addEventListener( "change" , () => this.again() );
     Dom.get( "glare-engine" ).addEventListener( "change" , () => { this.wantedEngine = Dom.get( "glare-engine" ).value; this.again(); } );
-    Dom.swap( Dom.get( "glare-hours" ) , ...[ 0 , 6 , 12 , 18 , 24 ].map( ( hour ) => {
-      const mark = Dom.el( "span" , { text: new Date( hour * 3600000 ).toLocaleTimeString( [] , { timeZone: "UTC" , hour: "numeric" } ) } );
-      mark.style.left = ( hour / 24 * 100 ) + "%";
-      return mark;
-    } ) );
+    Dom.swap( Dom.get( "glare-hours" ) , ...this.hours() );
     window.addEventListener( "place" , () => this.paintHere() );
     window.addEventListener( "nav" , ( event ) => { if ( event.detail.screen === "glare" ) this.open(); } );
     const now = ClockRules.now( Intl.DateTimeFormat().resolvedOptions().timeZone );
     Dom.get( "glare-date" ).value = now.day;
     this.setTime( now.minutes );
     return Promise.all( [ this.loadDrives() , this.loadRecent() ] );
+  },
+
+  // The marks under a whole day.
+  hours() {
+    return [ 0 , 6 , 12 , 18 , 24 ].map( ( hour ) => {
+      const mark = Dom.el( "span" , { text: new Date( hour * 3600000 ).toLocaleTimeString( [] , { timeZone: "UTC" , hour: "numeric" } ) } );
+      mark.style.left = ( hour / 24 * 100 ) + "%";
+      return mark;
+    } );
   },
 
   // The field of one end or stop, its search button and its lists.
@@ -558,23 +563,18 @@ const Glare = {
   paintStrip( route ) {
     const canvas = Dom.get( "glare-strip" );
     Dom.show( canvas , Boolean( route ) );
-    if ( route ) this.drawDay( canvas , route.day_levels , route );
-  },
-
-  // rows are day_levels, or a leg's part of them; drive has the seconds they
-  // stand for.
-  drawDay( canvas , rows , drive ) {
+    if ( !route ) return;
     const pen = canvas.getContext( "2d" );
     const style = window.getComputedStyle( document.documentElement );
     const color = ( name ) => style.getPropertyValue( "--glare-" + name ).trim();
-    canvas.width = rows.length;
-    rows.forEach( ( levels , index ) => {
-      const { strong_seconds: strong , some_seconds: some } = this.countLevels( drive , levels );
+    canvas.width = route.day_levels.length;
+    route.day_levels.forEach( ( levels , index ) => {
+      const { strong_seconds: strong , some_seconds: some } = this.countLevels( route , levels );
       pen.globalAlpha = 0.25;
       pen.fillStyle = color( "none" );
       pen.fillRect( index , 0 , 1 , 1 );
       if ( strong + some < 1 ) return;
-      pen.globalAlpha = Math.min( 1 , 0.45 + ( strong + some ) / drive.seconds );
+      pen.globalAlpha = Math.min( 1 , 0.45 + ( strong + some ) / route.seconds );
       pen.fillStyle = color( "some" );
       pen.fillRect( index , 0 , 1 , 1 );
       if ( !strong ) return;
@@ -615,21 +615,20 @@ const Glare = {
     } ) );
   },
 
-  // A card for every leg of the drive. What depends on the time of leaving is
-  // filled in by markLegs, which the slider calls too.
+  // A card for every leg of the drive: the time of leaving, filled in by
+  // markLegs, which the slider calls too, and under it the whole day.
   paintLegs( route ) {
+    const days = route.legs.map( ( leg ) => route.day_levels.map( ( levels ) => this.countLevels( leg , this.legLevels( leg , levels ) ) ) );
+    // One scale for all legs, so that their charts compare.
+    const most = Math.max( 60 , ...days.flat().map( ( each ) => each.strong_seconds + each.some_seconds ) );
+    const pick = ( minutes ) => { this.setTime( minutes ); return this.check(); };
     this.legCards = route.legs.map( ( leg , index ) => {
       const way = SunMath.compass( leg.heading , "glare.way_" );
       const part = ( look ) => Dom.el( "div" , { class: look } );
-      const card = { leg , dial: part( "glare-dial" ) , times: part( "small text-body-secondary" ) , amount: part( "fw-semibold" ) , now: part( "glare-day-now" ) };
+      const card = { leg , day: days[ index ] , dial: part( "glare-dial" ) , note: part( "small mt-1" ) , times: part( "small text-body-secondary" ) , amount: part( "fw-semibold" ) , now: part( "glare-day-now" ) };
       const name = I18n.get( "glare.leg_name" ).replace( "{number}" , index + 1 ).replace( "{direction}" , way );
       card.name = name;
       card.title = Dom.el( "h4" , { class: "h6 mb-1" } );
-      const rows = route.day_levels.map( ( levels ) => this.legLevels( leg , levels ) );
-      const strip = Dom.el( "canvas" , { class: "glare-strip" , attrs: { width: "288" , height: "1" , "aria-hidden": "true" } } );
-      this.drawDay( strip , rows , leg );
-      const cost = ( each ) => each.strong_seconds * 2 + each.some_seconds;
-      const worst = leg.day.reduce( ( kept , each ) => ( !kept || cost( each ) > cost( kept ) ? each : kept ) , null );
       const [ first , second ] = leg.roads;
       const roads = second ? I18n.get( "glare.leg_roads" ).replace( "{first}" , () => first ).replace( "{second}" , () => second ) : first;
       card.box = Dom.el( "div" , { class: "glare-leg" , children: [
@@ -642,15 +641,46 @@ const Glare = {
             card.amount,
           ] } ),
         ] } ),
-        Dom.el( "div" , { class: "glare-day mt-3" , children: [ strip , card.now ] } ),
-        Dom.el( "div" , { class: "small mt-2" , text: worst
-          ? I18n.get( "glare.leg_worst" ).replace( "{time}" , this.time( worst.worst_at ) ).replace( "{amount}" , this.amounts( worst ) )
-          : I18n.get( rows.some( ( levels ) => /[12]/.test( levels ) ) ? "glare.leg_glimpse" : "glare.leg_never" ) } ),
+        Dom.el( "div" , { class: "small fw-semibold mt-3 mb-1" , text: I18n.get( "glare.leg_day" ) } ),
+        this.legDay( card , most , pick ),
+        Dom.el( "div" , { class: "glare-hours small text-body-secondary" , attrs: { "aria-hidden": "true" } , children: this.hours() } ),
+        card.note,
+        leg.day.length
+          ? Dom.el( "div" , { class: "list-group mt-2" , children: leg.day.map( ( each ) => this.spell( each , pick ) ) } )
+          : Dom.el( "div" , { class: "small mt-2" , text: I18n.get( card.day.some( ( each ) => each.strong_seconds + each.some_seconds > 0 ) ? "glare.leg_glimpse" : "glare.leg_never" ) } ),
       ] } );
       return card;
     } );
     Dom.swap( Dom.get( "glare-legs" ) , ...this.legCards.map( ( card ) => Dom.el( "li" , { class: "col" , children: [ card.box ] } ) ) );
     this.markLegs( route );
+  },
+
+  // A leg's glare for every 5 minutes of leaving. Pointing at it reads that
+  // time and a click leaves then; the spells under it do the same by keyboard.
+  legDay( card , most , pick ) {
+    const bars = ( amount ) => card.day.map( ( each , index ) => {
+      const height = 100 * amount( each ) / most;
+      return height > 0 ? "M" + index + " 100v-" + height.toFixed( 1 ) + "h1v" + height.toFixed( 1 ) + "z" : "";
+    } ).join( "" );
+    const { svg } = SunMath;
+    const chart = svg( "svg" , { viewBox: "0 0 " + card.day.length + " 100" , preserveAspectRatio: "none" , "aria-hidden": "true" } , [
+      svg( "path" , { class: "glare-day-some" , d: bars( ( each ) => each.strong_seconds + each.some_seconds ) } ),
+      svg( "path" , { class: "glare-day-strong" , d: bars( ( each ) => each.strong_seconds ) } ),
+    ] );
+    const holder = Dom.el( "div" , { class: "glare-day" , children: [ chart , card.now ] } );
+    const at = ( event ) => {
+      const { left , width } = holder.getBoundingClientRect();
+      return 5 * Math.max( 0 , Math.min( card.day.length - 1 , Math.floor( ( event.clientX - left ) / width * card.day.length ) ) );
+    };
+    holder.addEventListener( "pointermove" , ( event ) => this.readLeg( card , at( event ) ) );
+    holder.addEventListener( "pointerleave" , () => this.readLeg( card , this.shown.leaves ) );
+    holder.addEventListener( "click" , ( event ) => pick( at( event ) ) );
+    return holder;
+  },
+
+  // What a leg has when the drive is left at that time.
+  readLeg( card , minutes ) {
+    Dom.text( card.note , I18n.get( "glare.leg_leaving" ).replace( "{time}" , ClockRules.minutesText( minutes ) ).replace( "{amount}" , this.amounts( card.day[ Math.floor( minutes / 5 ) ] ) ) );
   },
 
   legLevels( leg , levels ) {
@@ -665,7 +695,8 @@ const Glare = {
     const counts = this.legCards.map( ( { leg } ) => this.countLevels( leg , this.legLevels( leg , levels ) ) );
     const costs = counts.map( ( mine ) => mine.strong_seconds * 2 + mine.some_seconds );
     const most = Math.max( ...costs );
-    this.legCards.forEach( ( { leg , box , title , name , dial , times , amount , now } , index ) => {
+    this.legCards.forEach( ( card , index ) => {
+      const { leg , box , title , name , dial , times , amount , now } = card;
       const mine = counts[ index ];
       Dom.text( title , name + ( most > 0 && costs.length > 1 && index === costs.indexOf( most ) ? " · " + I18n.get( "glare.leg_most" ) : "" ) );
       const begins = leg.first_piece * each;
@@ -677,6 +708,7 @@ const Glare = {
       Dom.text( times , clock( begins ) + " – " + clock( begins + leg.seconds ) + ", " + this.distance( leg.meters ) );
       Dom.text( amount , up || mine.strong_seconds || mine.some_seconds ? this.amounts( mine ) : I18n.get( "glare.leg_down" ) );
       now.style.left = ( this.shown.leaves / 14.4 ) + "%";
+      this.readLeg( card , this.shown.leaves );
       Dom.swap( dial , this.dial( leg.heading , sun , up ) );
     } );
   },
@@ -718,35 +750,38 @@ const Glare = {
     Pager.label( "glare-stretches" );
   },
 
+  // A spell of leaving times with glare, as a button that picks its worst.
+  spell( each , pick ) {
+    const words = ( key ) => I18n.get( key ).replace( "{from}" , this.time( each.leave_from ) ).replace( "{to}" , this.time( each.leave_to ) );
+    const strong = each.strong_from !== "";
+    return Dom.el( "button" , {
+      class: "list-group-item list-group-item-action d-flex align-items-start gap-2",
+      attrs: { type: "button" },
+      children: [
+        Dom.el( "i" , { class: "sun-key flex-shrink-0 mt-1 glare-key-" + ( strong ? "strong" : "some" ) , attrs: { "aria-hidden": "true" } } ),
+        Dom.el( "span" , { children: [
+          Dom.el( "span" , { class: "d-block fw-semibold" , text: words( each.leave_from === each.leave_to ? "glare.window_one" : "glare.window" ) } ),
+          Dom.el( "span" , { class: "d-block small" , text: I18n.get( strong ? "glare.window_strong" : "glare.window_some" )
+            .replace( "{from}" , this.time( each.strong_from ) ).replace( "{to}" , this.time( each.strong_to ) )
+            .replace( "{worst}" , this.time( each.worst_at ) ).replace( "{amount}" , this.amounts( each ) ) } ),
+        ] } ),
+      ],
+      on: { click: () => pick( this.minutesOf( each.worst_at.slice( 11 , 16 ) ) ) },
+    } );
+  },
+
   // The whole day: the spells of leaving times to avoid, and a bar for every
   // quarter of an hour.
   paintTimes( route ) {
     const day = this.answer.leaves.slice( 0 , 10 );
     const every = route.day_levels.map( ( levels , index ) => ( { ...this.countLevels( route , levels ) , minutes: index * 5 , name: ClockRules.minutesText( index * 5 ) } ) );
-    const pick = ( row ) => { this.setTime( row.minutes ); return this.check(); };
+    const pick = ( minutes ) => { this.setTime( minutes ); return this.check(); };
     Dom.text( Dom.get( "glare-day-heading" ) , I18n.get( "glare.day_heading" ).replace( "{day}" , ClockRules.dayText( day ) ) );
-    this.bars( "glare-times" , every.filter( ( row ) => row.minutes % 15 === 0 ).map( ( row ) => ( { ...row , now: row.minutes === Math.floor( this.shown.leaves / 15 ) * 15 } ) ) , pick );
+    this.bars( "glare-times" , every.filter( ( row ) => row.minutes % 15 === 0 ).map( ( row ) => ( { ...row , now: row.minutes === Math.floor( this.shown.leaves / 15 ) * 15 } ) ) , ( row ) => pick( row.minutes ) );
 
     const windows = Dom.get( "glare-windows" );
     Dom.show( windows , route.day.length > 0 );
-    Dom.swap( windows , ...route.day.map( ( each ) => {
-      const words = ( key ) => I18n.get( key ).replace( "{from}" , this.time( each.leave_from ) ).replace( "{to}" , this.time( each.leave_to ) );
-      const strong = each.strong_from !== "";
-      return Dom.el( "button" , {
-        class: "list-group-item list-group-item-action d-flex align-items-start gap-2",
-        attrs: { type: "button" },
-        children: [
-          Dom.el( "i" , { class: "sun-key flex-shrink-0 mt-1 glare-key-" + ( strong ? "strong" : "some" ) , attrs: { "aria-hidden": "true" } } ),
-          Dom.el( "span" , { children: [
-            Dom.el( "span" , { class: "d-block fw-semibold" , text: words( each.leave_from === each.leave_to ? "glare.window_one" : "glare.window" ) } ),
-            Dom.el( "span" , { class: "d-block small" , text: I18n.get( strong ? "glare.window_strong" : "glare.window_some" )
-              .replace( "{from}" , this.time( each.strong_from ) ).replace( "{to}" , this.time( each.strong_to ) )
-              .replace( "{worst}" , this.time( each.worst_at ) ).replace( "{amount}" , this.amounts( each ) ) } ),
-          ] } ),
-        ],
-        on: { click: () => pick( { minutes: this.minutesOf( each.worst_at.slice( 11 , 16 ) ) } ) },
-      } );
-    } ) );
+    Dom.swap( windows , ...route.day.map( ( each ) => this.spell( each , pick ) ) );
 
     const cost = ( row ) => row.strong_seconds * 2 + row.some_seconds;
     const now = { ...this.shown , minutes: this.shown.leaves };
