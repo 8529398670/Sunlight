@@ -1038,21 +1038,6 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .glare-recent-row { padding: 0; }
 .glare-recent-row > button:first-child { flex: 1 1 auto; min-width: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 
-@media (min-width: 1200px) {
-  .glare-side { flex: none; width: clamp(22rem, 25vw, 30rem); }
-  .glare-main { flex: 1 1 0; min-width: 0; }
-  /* The day and time stay in view beside what they change. */
-  .glare-side { align-self: flex-start; position: sticky; top: var(--app-navbar-height); max-height: calc(100dvh - var(--app-navbar-height)); overflow-y: auto; }
-}
-/* The charts beside the list whose rows pick them. */
-@media (min-width: 1600px) {
-  #glare-answer:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
-  #glare-way { justify-self: start; }
-  #glare-answer > * { grid-column: 1 / -1; }
-  #glare-answer > .glare-summary-card { grid-column: 1; }
-  #glare-answer > #glare-route-detail { grid-column: 2; }
-}
-
 /* Sun and shade: the picture and the day and time stay in view. */
 :root { --place-one: #f47230; --place-two: #257de0; }
 :root[data-bs-theme="dark"] { --place-one: #e76624; --place-two: #338ced; }
