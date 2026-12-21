@@ -208,6 +208,77 @@ class WholeDay( unittest.TestCase ):
         self.assertEqual( glare.windows( [] , glare.whole_day( [] , day , OHIO ) ) , [] )
 
 
+class LegYears( unittest.TestCase ):
+    DAY = date( 2026 , 9 , 22 )
+
+    def seasons( self , pieces: list[ glare.Piece ] ) -> list[ list[ glare.Season ] ]:
+        ways = glare.legs( pieces )
+        return [ glare.seasons( leg , year ) for leg , year in zip( ways , glare.leg_years( pieces , ways , self.DAY , OHIO ) , strict=True ) ]
+
+    def test_it_agrees_with_one_drive_at_a_time( self ) -> None:
+        # Long legs, so that the sun moves a good way during each.
+        pieces = Legs.around( ( 270 , 7200 ) , ( 150 , 3600 ) , ( 60 , 3600 ) )
+        ways = glare.legs( pieces )
+        differ = 0
+        for leg , year in zip( ways , glare.leg_years( pieces , ways , self.DAY , OHIO ) , strict=True ):
+            self.assertEqual( len( year ) , len( glare.weeks( self.DAY ) ) )
+            for week in range( 0 , 52 , 9 ):
+                found = { each.minutes: ( each.strong , each.some ) for each in year[ week ] }
+                for minutes in range( 0 , 1440 , 40 ):
+                    suns = glare.seen( pieces , glare.leaving_at( glare.weeks( self.DAY )[ week ] , minutes , OHIO ) )
+                    strong , some = glare.totals( pieces[ leg.first:leg.first + leg.count ] , suns[ leg.first:leg.first + leg.count ] )
+                    mine = found.get( minutes , ( 0 , 0 ) )
+                    differ += abs( mine[ 0 ] - strong ) + abs( mine[ 1 ] - some )
+        # A piece exactly on a limit may fall on either side of it.
+        self.assertLessEqual( differ , 200 )
+
+    def test_west_is_worst_at_the_equinoxes( self ) -> None:
+        west , north , east = self.seasons( Legs.around( ( 270 , 600 ) , ( 0 , 600 ) , ( 90 , 600 ) ) )
+        self.assertEqual( north , [] )
+        for found , hours in ( ( west , range( 17 , 21 ) ) , ( east , range( 6 , 9 ) ) ):
+            self.assertEqual( sorted( each.worst.day.month for each in found ) , [ 3 , 9 ] )
+            for each in found:
+                self.assertEqual( ( each.level , each.worst.strong ) , ( glare.STRONG , 600 ) )
+                self.assertIn( each.worst.minutes // 60 , hours )
+                self.assertTrue( each.first < each.worst.day < each.last )
+                self.assertTrue( each.earliest <= each.worst.minutes <= each.latest )
+
+    def test_a_winter_season_goes_over_the_new_year( self ) -> None:
+        # South at noon: the winter sun is low enough for some glare, never strong.
+        found = self.seasons( Legs.around( ( 180 , 600 ) ) )[ 0 ]
+        self.assertEqual( len( found ) , 1 )
+        self.assertEqual( ( found[ 0 ].level , found[ 0 ].first.month , found[ 0 ].last.month , found[ 0 ].worst.day.month ) , ( glare.SOME , 11 , 1 , 12 ) )
+
+    def test_only_the_worst_of_it_is_listed( self ) -> None:
+        leg = glare.Leg( 0 , 30 , 600.0 , -600.0 , 0.0 )
+        days = glare.weeks( self.DAY )[ :5 ]
+        year = [ [ glare.Moment( day , 1080 , strong , 0.0 , 5.0 ) ] for day , strong in zip( days , ( 60.0 , 300.0 , 600.0 , 300.0 , 280.0 ) ) ]
+        self.assertEqual( [ ( each.first , each.last , each.worst.day ) for each in glare.seasons( leg , year ) ] , [ ( days[ 1 ] , days[ 3 ] , days[ 2 ] ) ] )
+        # A glimpse is no season.
+        self.assertEqual( glare.seasons( leg , [ [ glare.Moment( days[ 0 ] , 1080 , 20.0 , 0.0 , 5.0 ) ] ] ) , [] )
+
+    def test_all_year( self ) -> None:
+        # On the equator the sun always sets within 24 degrees of west.
+        pieces = [ glare.Piece( 20.0 * index , 20.0 , 0.0 , -83.0 , 270.0 , [] ) for index in range( 30 ) ]
+        ways = glare.legs( pieces )
+        year = glare.leg_years( pieces , ways , self.DAY , OHIO )[ 0 ]
+        self.assertTrue( all( year ) )
+        some = [ [ glare.Moment( each.day , each.minutes , 0.0 , each.strong + each.some , each.angle ) for each in row ] for row in year ]
+        found = glare.seasons( ways[ 0 ] , some )
+        days = glare.weeks( self.DAY )
+        self.assertEqual( [ ( each.first , each.last ) for each in found ] , [ ( days[ 0 ] , days[ -1 ] ) ] )
+
+    def test_the_levels( self ) -> None:
+        pieces = Legs.around( ( 270 , 600 ) )
+        ways = glare.legs( pieces )
+        year = glare.leg_years( pieces , ways , self.DAY , OHIO )[ 0 ]
+        rows = glare.year_levels( ways[ 0 ] , year )
+        self.assertEqual( { len( row ) for row in rows } , { 144 } )
+        self.assertEqual( set( "".join( rows ) ) , set( "0123" ) )
+        self.assertEqual( rows[ glare.weeks( self.DAY ).index( self.DAY ) ][ 19 * 6 ] , "3" )
+        self.assertEqual( glare.leg_years( [] , [] , self.DAY , OHIO ) , [] )
+
+
 class Clocks( unittest.TestCase ):
     def test_skipped_and_repeated_hours( self ) -> None:
         self.assertEqual( glare.leaving_at( date( 2026 , 3 , 8 ) , 150 , OHIO ) , datetime( 2026 , 3 , 8 , 7 , 30 , tzinfo=timezone.utc ) )

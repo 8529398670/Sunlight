@@ -1342,7 +1342,7 @@ Reserve room for a file and get where to send it. The bytes do not go through MC
 
 ## glare_check
 
-Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.
+Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst, for the drive and for each leg. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.
 
 |  |  |
 |---|---|

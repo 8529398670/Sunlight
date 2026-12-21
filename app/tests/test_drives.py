@@ -84,6 +84,12 @@ class Check( RoutesTestCase ):
         self.assertEqual( sum( leg[ "strong_seconds" ] for leg in route[ "legs" ] ) , route[ "strong_seconds" ] )
         self.assertEqual( sum( leg[ "pieces" ] for leg in route[ "legs" ] ) , len( route[ "line" ] ) )
         self.assertEqual( ( west[ "ends" ] , east[ "ends" ] ) , ( north[ "begins" ] , route[ "arrives" ] ) )
+        # Its year: sunsets near the equinoxes going west, sunrises going east.
+        self.assertEqual( north[ "year" ] , [] )
+        self.assertEqual( { each[ "worst_at" ][ 5:7 ] for each in west[ "year" ] + east[ "year" ] } , { "03" , "09" } )
+        self.assertTrue( all( each[ "leave_from" ] > "16:00" for each in west[ "year" ] ) )
+        self.assertTrue( all( each[ "leave_to" ] < "10:00" for each in east[ "year" ] ) )
+        self.assertEqual( [ len( levels ) for levels in west[ "year_levels" ] ] , [ 144 ] * len( route[ "year" ] ) )
 
     def test_stops_are_driven_through_in_order( self ) -> None:
         stops = [ { "lat": 40.1 , "lon": -83.1 } , { "lat": 40.2 , "lon": -83.2 } ]
@@ -106,6 +112,7 @@ class Check( RoutesTestCase ):
     def test_the_line_is_left_out_unless_asked_for( self ) -> None:
         route = self.check()[ 1 ][ "routes" ][ 0 ]
         self.assertEqual( ( route[ "line" ] , route[ "day_levels" ] ) , ( [] , [] ) )
+        self.assertEqual( { len( leg[ "year_levels" ] ) for leg in route[ "legs" ] } , { 0 } )
 
     def test_a_known_time_zone_is_not_looked_up( self ) -> None:
         status , reply = self.check( timezone="Europe/London" )

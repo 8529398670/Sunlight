@@ -978,6 +978,17 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .glare-day-some { fill: var(--glare-some); }
 .glare-day-strong { fill: var(--glare-strong); }
 .glare-leg .glare-hours { margin-inline: 0; }
+/* A leg's year: weeks across, the day from top to bottom. */
+.glare-year-frame { display: grid; grid-template-columns: auto 1fr; column-gap: 0.4rem; }
+.glare-year-hours { position: relative; width: 4rem; }
+.glare-year-hours span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
+.glare-year { position: relative; height: 9rem; overflow: hidden; background: color-mix(in srgb, var(--glare-none) 12%, transparent); cursor: pointer; }
+.glare-year canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.glare-year-week, .glare-year-time { position: absolute; background: var(--app-text); opacity: 0.6; pointer-events: none; }
+.glare-year-week { top: 0; bottom: 0; width: 1px; }
+.glare-year-time { inset-inline: 0; height: 1px; }
+.glare-year-months { grid-column: 2; position: relative; height: 1.5rem; }
+.glare-year-months span { position: absolute; }
 .glare-day-now { position: absolute; top: -0.2rem; bottom: -0.2rem; width: 3px; margin-inline-start: -1px; background: var(--app-text); }
 /* Addresses used before, over what is under the field so nothing moves. */
 .glare-end { position: relative; }

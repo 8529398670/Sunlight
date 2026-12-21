@@ -26,6 +26,8 @@ from app.core.sun import HORIZON_DEGREES
 STRONG_DEGREES = 15.0
 SOME_DEGREES = 30.0
 NONE , SOME , STRONG = 0 , 1 , 2
+STRONG_COSINE , SOME_COSINE = math.cos( math.radians( STRONG_DEGREES ) ) , math.cos( math.radians( SOME_DEGREES ) )
+HORIZON_SINE = math.sin( math.radians( HORIZON_DEGREES ) )
 
 PIECE_SECONDS = 20.0
 # A drive longer than two hours gets longer pieces, not more.
@@ -49,6 +51,13 @@ DAY_STEP_MINUTES = 5
 WINDOW_SECONDS = 30.0
 # Two spells of leaving times closer than this are one.
 WINDOW_GAP_MINUTES = 15
+
+# A leg's year is one day of every week, at every this many minutes.
+YEAR_STEP_MINUTES = 10
+# From one week to the next, a spell of leaving times moves by less than this:
+# the hour of a clock change, and some.
+SEASON_GAP_MINUTES = 70
+SEASON_SHARE = 0.5
 
 # Neighbors whose headings differ by no more than this are one leg.
 LEG_TURN_DEGREES = 30.0
@@ -334,40 +343,54 @@ def other_times( pieces: list[ Piece ] , leaving: datetime ) -> list[ tuple[ dat
     return [ ( moment , *totals( pieces , seen( pieces , moment ) ) ) for moment in moments ]
 
 
+# A piece as _levels wants it: when it is halfway, its longitude, and the sine
+# and cosine of its latitude and of its heading.
+Ready = tuple[ float , float , float , float , float , float ]
+
+
+def _ready( pieces: list[ Piece ] ) -> list[ Ready ]:
+    sin , cos , radians = math.sin , math.cos , math.radians
+    return [
+        ( each.after + each.seconds / 2 , each.lon , sin( radians( each.lat ) ) , cos( radians( each.lat ) ) , sin( radians( each.heading ) ) , cos( radians( each.heading ) ) )
+        for each in pieces
+    ]
+
+
+def _day_sky( pieces: list[ Piece ] , begins: datetime ) -> Sky:
+    """One Sky for leaving at any time of the day that begins then."""
+    middle = pieces[ len( pieces ) // 2 ]
+    return Sky( begins , 86400.0 + pieces[ -1 ].after + pieces[ -1 ].seconds , middle.lat , middle.lon )
+
+
+def _levels( ready: list[ Ready ] , sky: Sky , later: float ) -> str:
+    """One digit a piece, its level, on a drive left that many seconds into
+    the Sky. The same sums as seen(), as vectors, because this is thousands
+    of drives."""
+    sin , cos , radians = math.sin , math.cos , math.radians
+    up = radians( sky.up + sky.up_rate * later )
+    sin_up , cos_up = sin( up ) , cos( up )
+    levels = []
+    for after , lon , sin_lat , cos_lat , sin_way , cos_way in ready:
+        moment = later + after
+        hour = radians( sky.turned + SKY_DEGREES_PER_SECOND * moment + lon - sky.across - sky.across_rate * moment )
+        west = cos_up * cos( hour )
+        if sin_lat * sin_up + cos_lat * west <= HORIZON_SINE:
+            levels.append( "0" )
+            continue
+        ahead = ( sin_up * cos_lat - west * sin_lat ) * cos_way - cos_up * sin( hour ) * sin_way
+        levels.append( "2" if ahead >= STRONG_COSINE else "1" if ahead >= SOME_COSINE else "0" )
+    return "".join( levels )
+
+
 def whole_day( pieces: list[ Piece ] , day: date , zone: ZoneInfo ) -> list[ str ]:
     """The same drive left at every DAY_STEP_MINUTES of a day: for each, one
-    digit a piece, its level. The same sums as seen(), as vectors and with one
-    Sky for the day, because this is hundreds of drives."""
+    digit a piece, its level."""
     clock = range( 0 , 24 * 60 , DAY_STEP_MINUTES )
     if not pieces:
         return [ "" for _ in clock ]
     begins = leaving_at( day , 0 , zone )
-    middle = pieces[ len( pieces ) // 2 ]
-    sky = Sky( begins , 86400.0 + pieces[ -1 ].after + pieces[ -1 ].seconds , middle.lat , middle.lon )
-    horizon = math.sin( math.radians( HORIZON_DEGREES ) )
-    strong , some = math.cos( math.radians( STRONG_DEGREES ) ) , math.cos( math.radians( SOME_DEGREES ) )
-    sin , cos , radians = math.sin , math.cos , math.radians
-    ready = [
-        ( each.after + each.seconds / 2 , each.lon , sin( radians( each.lat ) ) , cos( radians( each.lat ) ) , sin( radians( each.heading ) ) , cos( radians( each.heading ) ) )
-        for each in pieces
-    ]
-    rows = []
-    for minutes in clock:
-        later = ( leaving_at( day , minutes , zone ) - begins ).total_seconds()
-        up = radians( sky.up + sky.up_rate * later )
-        sin_up , cos_up = sin( up ) , cos( up )
-        levels = []
-        for after , lon , sin_lat , cos_lat , sin_way , cos_way in ready:
-            moment = later + after
-            hour = radians( sky.turned + SKY_DEGREES_PER_SECOND * moment + lon - sky.across - sky.across_rate * moment )
-            west = cos_up * cos( hour )
-            if sin_lat * sin_up + cos_lat * west <= horizon:
-                levels.append( "0" )
-                continue
-            ahead = ( sin_up * cos_lat - west * sin_lat ) * cos_way - cos_up * sin( hour ) * sin_way
-            levels.append( "2" if ahead >= strong else "1" if ahead >= some else "0" )
-        rows.append( "".join( levels ) )
-    return rows
+    sky , ready = _day_sky( pieces , begins ) , _ready( pieces )
+    return [ _levels( ready , sky , ( leaving_at( day , minutes , zone ) - begins ).total_seconds() ) for minutes in clock ]
 
 
 @dataclass
@@ -409,10 +432,156 @@ def windows( pieces: list[ Piece ] , rows: list[ str ] ) -> list[ Window ]:
     return found
 
 
-def whole_year( pieces: list[ Piece ] , day: date , minutes: int , zone: ZoneInfo ) -> list[ tuple[ date , int , int ] ]:
-    """The same drive at the same clock time on the same weekday, every week
-    of the year: the day, strong and some seconds."""
+def weeks( day: date ) -> list[ date ]:
+    """That weekday in every week of its year."""
     first = date( day.year , 1 , 1 )
     weekday = first + timedelta( days=( day - first ).days % 7 )
     days = [ weekday + timedelta( days=7 * week ) for week in range( 53 ) ]
-    return [ ( each , *totals( pieces , seen( pieces , leaving_at( each , minutes , zone ) ) ) ) for each in days if each.year == day.year ]
+    return [ each for each in days if each.year == day.year ]
+
+
+def whole_year( pieces: list[ Piece ] , day: date , minutes: int , zone: ZoneInfo ) -> list[ tuple[ date , int , int ] ]:
+    """The same drive at the same clock time on the same weekday, every week
+    of the year: the day, strong and some seconds."""
+    return [ ( each , *totals( pieces , seen( pieces , leaving_at( each , minutes , zone ) ) ) ) for each in weeks( day ) ]
+
+
+@dataclass
+class Moment:
+    """What a leg has when the drive is left then, minutes into that day.
+    angle is the sun from straight ahead, halfway along the leg."""
+
+    day: date
+    minutes: int
+    strong: float
+    some: float
+    angle: float
+
+
+@dataclass
+class Season:
+    """Weeks in a row in which a leg is near its worst, both ends included,
+    and the leaving times that do it. Over the new year, last is before first."""
+
+    first: date
+    last: date
+    level: int
+    earliest: int
+    latest: int
+    worst: Moment
+
+
+def _reach( pieces: list[ Piece ] , middle: Piece ) -> float:
+    """How far the sun can be, in degrees, from where the middle has it."""
+    most = max( abs( each.after - middle.after ) * SKY_DEGREES_PER_SECOND + math.degrees( meters( ( each.lat , each.lon ) , ( middle.lat , middle.lon ) ) / EARTH_METERS ) for each in pieces )
+    return most + 1.0
+
+
+def leg_years( pieces: list[ Piece ] , ways: list[ Leg ] , day: date , zone: ZoneInfo ) -> list[ list[ list[ Moment ] ] ]:
+    """For each leg, for each of weeks( day ), the times of leaving, by
+    YEAR_STEP_MINUTES, that put glare on it."""
+    ready = _ready( pieces )
+    parts = []
+    for leg in ways:
+        mine = pieces[ leg.first:leg.first + leg.count ]
+        middle = mine[ len( mine ) // 2 ]
+        parts.append( ( leg , mine[ 0 ].seconds , middle , _reach( mine , middle ) , ready[ leg.first:leg.first + leg.count ] ) )
+    found: list[ list[ list[ Moment ] ] ] = [ [] for _ in ways ]
+    if not pieces:
+        return found
+    for each in weeks( day ):
+        begins = leaving_at( each , 0 , zone )
+        sky = _day_sky( pieces , begins )
+        for rows in found:
+            rows.append( [] )
+        for minutes in range( 0 , 24 * 60 , YEAR_STEP_MINUTES ):
+            later = ( leaving_at( each , minutes , zone ) - begins ).total_seconds()
+            for ( leg , seconds , middle , reach , mine_ready ) , rows in zip( parts , found ):
+                height , direction = sky.position( later + middle.after + middle.seconds / 2 , middle.lat , middle.lon )
+                # The sun is never closer to straight ahead than it is high.
+                if not HORIZON_DEGREES - reach <= height <= SOME_DEGREES + reach:
+                    continue
+                levels = _levels( mine_ready , sky , later )
+                strong , some = levels.count( "2" ) * seconds , levels.count( "1" ) * seconds
+                if strong or some:
+                    ahead = math.cos( math.radians( height ) ) * math.cos( math.radians( direction - leg.heading ) )
+                    rows[ -1 ].append( Moment( each , minutes , strong , some , math.degrees( math.acos( max( -1.0 , min( 1.0 , ahead ) ) ) ) ) )
+    return found
+
+
+def _worse( a: Moment , b: Moment ) -> Moment:
+    # Of equals, the one with the sun closest to straight ahead.
+    return max( a , b , key=lambda each: ( each.strong * 2 + each.some , -each.angle ) )
+
+
+def seasons( leg: Leg , year: list[ list[ Moment ] ] ) -> list[ Season ]:
+    """The parts of the year to avoid on a leg, the worst first: those with
+    at least SEASON_SHARE of the most strong glare it ever has, or of the most
+    glare when it never has strong."""
+    glimpse = min( WINDOW_SECONDS , leg.seconds / 2 )
+    level = STRONG if any( each.strong >= glimpse for row in year for each in row ) else SOME
+
+    def amount( each: Moment ) -> float:
+        return each.strong if level == STRONG else each.strong + each.some
+
+    # The hair allows for halves added up from thirds.
+    least = max( glimpse , SEASON_SHARE * max( ( amount( each ) for row in year for each in row ) , default=0.0 ) - 0.01 )
+    rows = [ [ each for each in row if amount( each ) >= least ] for row in year ]
+
+    # A day's glare in the morning and in the evening are two.
+    spells: list[ list[ Season ] ] = []
+    for row in rows:
+        spells.append( [] )
+        for each in row:
+            now = spells[ -1 ]
+            if now and each.minutes - now[ -1 ].latest <= SEASON_GAP_MINUTES:
+                now[ -1 ].latest = each.minutes
+                now[ -1 ].worst = _worse( now[ -1 ].worst , each )
+            else:
+                now.append( Season( each.day , each.day , level , each.minutes , each.minutes , each ) )
+
+    def near( a: Season , b: Season ) -> bool:
+        return a.earliest - SEASON_GAP_MINUTES <= b.latest and b.earliest - SEASON_GAP_MINUTES <= a.latest
+
+    # Each with its times in its first week and in its last.
+    joined: list[ tuple[ Season , Season , Season ] ] = []
+    going: list[ int ] = []
+    for week in spells:
+        following = []
+        for spell in week:
+            at = next( ( index for index in going if index not in following and near( joined[ index ][ 2 ] , spell ) ) , None )
+            if at is None:
+                joined.append( ( spell , spell , spell ) )
+                following.append( len( joined ) - 1 )
+            else:
+                whole , opens , _ = joined[ at ]
+                joined[ at ] = ( _both( whole , spell ) , opens , spell )
+                following.append( at )
+        going = following
+
+    # December goes on into January.
+    if year:
+        opening = [ each for each in joined if any( each[ 1 ] is spell for spell in spells[ 0 ] ) ]
+        closing = [ joined[ index ] for index in going ]
+        for late in closing:
+            early = next( ( each for each in opening if each is not late and near( late[ 2 ] , each[ 1 ] ) ) , None )
+            if early is not None and any( each is early for each in joined ) and any( each is late for each in joined ):
+                joined = [ each for each in joined if each is not early and each is not late ]
+                joined.append( ( _both( late[ 0 ] , early[ 0 ] ) , late[ 1 ] , early[ 2 ] ) )
+    return sorted( ( each[ 0 ] for each in joined ) , key=lambda each: ( -each.worst.strong * 2 - each.worst.some , each.worst.angle ) )
+
+
+def _both( a: Season , b: Season ) -> Season:
+    return Season( a.first , b.last , a.level , min( a.earliest , b.earliest ) , max( a.latest , b.latest ) , _worse( a.worst , b.worst ) )
+
+
+def year_levels( leg: Leg , year: list[ list[ Moment ] ] ) -> list[ str ]:
+    """A digit for every YEAR_STEP_MINUTES of each of the days: 0 no glare, 1
+    some, 2 strong on under half of the leg, 3 on half of it or more."""
+    rows = []
+    for row in year:
+        digits = [ "0" ] * ( 24 * 60 // YEAR_STEP_MINUTES )
+        for each in row:
+            digits[ each.minutes // YEAR_STEP_MINUTES ] = "1" if not each.strong else "3" if each.strong * 2 >= leg.seconds - 0.01 else "2"
+        rows.append( "".join( digits ) )
+    return rows

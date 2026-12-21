@@ -12809,7 +12809,7 @@
     },
     "/api/glare/check": {
       "post": {
-        "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.",
+        "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst, for the drive and for each leg. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.",
         "operationId": "post_api_glare_check",
         "requestBody": {
           "content": {
@@ -13111,6 +13111,68 @@
                                 "sun_height": {
                                   "description": "Degrees above the horizon. Below 0, the sun is down.",
                                   "type": "number"
+                                },
+                                "year": {
+                                  "description": "The parts of the year to avoid on this leg, the worst first. Empty when it has none, or under half a minute.",
+                                  "items": {
+                                    "properties": {
+                                      "first_day": {
+                                        "type": "string"
+                                      },
+                                      "last_day": {
+                                        "description": "Before first_day when the season goes on over the new year.",
+                                        "type": "string"
+                                      },
+                                      "leave_from": {
+                                        "description": "The earliest time of leaving that gives it on any of those days, as HH:MM. The times move with the season.",
+                                        "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d)?$",
+                                        "type": "string"
+                                      },
+                                      "leave_to": {
+                                        "description": "HH:MM, 24-hour, on the clock where the drive starts.",
+                                        "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d)?$",
+                                        "type": "string"
+                                      },
+                                      "level": {
+                                        "description": "The glare it is a season of. some only on a leg that never has strong glare.",
+                                        "enum": [
+                                          "some",
+                                          "strong"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "some_seconds": {
+                                        "type": "integer"
+                                      },
+                                      "strong_seconds": {
+                                        "description": "At the worst time.",
+                                        "type": "integer"
+                                      },
+                                      "worst_at": {
+                                        "description": "The day and time of leaving with the most glare, and of equals the one with the sun closest to straight ahead.",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "first_day",
+                                      "last_day",
+                                      "leave_from",
+                                      "leave_to",
+                                      "level",
+                                      "some_seconds",
+                                      "strong_seconds",
+                                      "worst_at"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "year_levels": {
+                                  "description": "Empty unless with_line. For each day in the route's year, one digit for leaving at every 10 minutes from 00:00: 0 no glare on this leg, 1 some, 2 strong on under half of it, 3 strong on half or more.",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
                                 }
                               },
                               "required": [
@@ -13127,7 +13189,9 @@
                                 "some_seconds",
                                 "strong_seconds",
                                 "sun_direction",
-                                "sun_height"
+                                "sun_height",
+                                "year",
+                                "year_levels"
                               ],
                               "type": "object"
                             },

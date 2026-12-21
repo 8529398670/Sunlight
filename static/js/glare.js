@@ -616,7 +616,7 @@ const Glare = {
   },
 
   // A card for every leg of the drive: the time of leaving, filled in by
-  // markLegs, which the slider calls too, and under it the whole day.
+  // markLegs, which the slider calls too, under it the whole day, and the year.
   paintLegs( route ) {
     const days = route.legs.map( ( leg ) => route.day_levels.map( ( levels ) => this.countLevels( leg , this.legLevels( leg , levels ) ) ) );
     // One scale for all legs, so that their charts compare.
@@ -648,6 +648,7 @@ const Glare = {
         leg.day.length
           ? Dom.el( "div" , { class: "list-group mt-2" , children: leg.day.map( ( each ) => this.spell( each , pick ) ) } )
           : Dom.el( "div" , { class: "small mt-2" , text: I18n.get( card.day.some( ( each ) => each.strong_seconds + each.some_seconds > 0 ) ? "glare.leg_glimpse" : "glare.leg_never" ) } ),
+        ...this.legYear( card , route ),
       ] } );
       return card;
     } );
@@ -676,6 +677,100 @@ const Glare = {
     holder.addEventListener( "pointerleave" , () => this.readLeg( card , this.shown.leaves ) );
     holder.addEventListener( "click" , ( event ) => pick( at( event ) ) );
     return holder;
+  },
+
+  // A leg's glare over the whole year: a map with a column for every week and
+  // the day from top to bottom, and the seasons to avoid as buttons, which do
+  // by keyboard what a click on the map does.
+  legYear( card , route ) {
+    const { leg } = card;
+    const days = route.year.map( ( each ) => each.date );
+    const steps = leg.year_levels[ 0 ].length;
+    const each = 1440 / steps;
+    const pick = ( day , minutes ) => {
+      Dom.get( "glare-date" ).value = day;
+      this.setTime( minutes );
+      return this.check();
+    };
+    const canvas = Dom.el( "canvas" , { attrs: { width: days.length , height: steps } } );
+    const pen = canvas.getContext( "2d" );
+    const style = window.getComputedStyle( document.documentElement );
+    const fill = ( name , alpha , x , y ) => {
+      pen.globalAlpha = alpha;
+      pen.fillStyle = style.getPropertyValue( "--glare-" + name ).trim();
+      pen.fillRect( x , y , 1 , 1 );
+    };
+    leg.year_levels.forEach( ( levels , x ) => Array.from( levels ).forEach( ( level , y ) => {
+      if ( level === "0" ) return;
+      fill( "some" , 1 , x , y );
+      if ( level !== "1" ) fill( "strong" , level === "2" ? 0.5 : 1 , x , y );
+    } ) );
+    card.week = Dom.el( "div" , { class: "glare-year-week" } );
+    card.week.style.left = ( ( days.indexOf( this.answer.leaves.slice( 0 , 10 ) ) + 0.5 ) / days.length * 100 ) + "%";
+    card.time = Dom.el( "div" , { class: "glare-year-time" } );
+    const map = Dom.el( "div" , { class: "glare-year" , attrs: { "aria-hidden": "true" } , children: [ canvas , card.week , card.time ] } );
+    const note = Dom.el( "div" , { class: "small mt-1" } );
+    const hint = I18n.get( "glare.leg_year_hint" );
+    Dom.text( note , hint );
+    const at = ( event ) => {
+      const { left , top , width , height } = map.getBoundingClientRect();
+      const cell = ( share , count ) => Math.max( 0 , Math.min( count - 1 , Math.floor( share * count ) ) );
+      return { week: cell( ( event.clientX - left ) / width , days.length ) , step: cell( ( event.clientY - top ) / height , steps ) };
+    };
+    map.addEventListener( "pointermove" , ( event ) => {
+      const { week , step } = at( event );
+      Dom.text( note , I18n.get( "glare.leg_year_at" ).replace( "{day}" , ClockRules.dayText( days[ week ] ) )
+        .replace( "{time}" , ClockRules.minutesText( step * each ) ).replace( "{level}" , I18n.get( "glare.leg_year_level_" + leg.year_levels[ week ][ step ] ) ) );
+    } );
+    map.addEventListener( "pointerleave" , () => Dom.text( note , hint ) );
+    map.addEventListener( "click" , ( event ) => { const { week , step } = at( event ); return pick( days[ week ] , step * each ); } );
+
+    const mark = ( text , side , share ) => {
+      const label = Dom.el( "span" , { text } );
+      label.style[ side ] = share + "%";
+      return label;
+    };
+    const hours = [ 6 , 12 , 18 ].map( ( hour ) => mark( ClockRules.minutesText( hour * 60 ) , "top" , hour / 24 * 100 ) );
+    const months = [ 0 , 3 , 6 , 9 ].map( ( month ) => mark( new Date( Date.UTC( 2026 , month , 1 ) ).toLocaleDateString( [] , { timeZone: "UTC" , month: "short" } ) , "left" , month / 12 * 100 ) );
+    const glimpse = leg.year_levels.some( ( levels ) => /[^0]/.test( levels ) );
+    return [
+      Dom.el( "div" , { class: "small fw-semibold mt-3 mb-1" , text: I18n.get( "glare.leg_year" ).replace( "{year}" , days[ 0 ].slice( 0 , 4 ) ) } ),
+      ...( glimpse ? [
+        Dom.el( "div" , { class: "glare-year-frame small text-body-secondary" , children: [
+          Dom.el( "div" , { class: "glare-year-hours" , attrs: { "aria-hidden": "true" } , children: hours } ),
+          map,
+          Dom.el( "div" , { class: "glare-year-months" , attrs: { "aria-hidden": "true" } , children: months } ),
+        ] } ),
+        note,
+      ] : [] ),
+      leg.year.length
+        ? Dom.el( "div" , { class: "list-group mt-2" , children: leg.year.map( ( season ) => this.season( season , days , pick ) ) } )
+        : Dom.el( "div" , { class: "small mt-2" , text: I18n.get( glimpse ? "glare.leg_year_glimpse" : "glare.leg_year_never" ) } ),
+    ];
+  },
+
+  // A part of the year with glare on a leg, as a button that picks its worst
+  // day and time.
+  season( each , days , pick ) {
+    const day = ( date ) => ClockRules.dayText( date , { weekday: undefined } );
+    const time = ( clock ) => ClockRules.minutesText( this.minutesOf( clock ) );
+    const worst = each.worst_at.slice( 0 , 10 );
+    const always = each.first_day === days[ 0 ] && each.last_day === days[ days.length - 1 ];
+    const key = always ? "season_always" : each.first_day === each.last_day ? "season_one" : "season";
+    const line = ( look , text ) => Dom.el( "span" , { class: "d-block " + look , text } );
+    return Dom.el( "button" , {
+      class: "list-group-item list-group-item-action d-flex align-items-start gap-2",
+      attrs: { type: "button" },
+      children: [
+        Dom.el( "i" , { class: "sun-key flex-shrink-0 mt-1 glare-key-" + each.level , attrs: { "aria-hidden": "true" } } ),
+        Dom.el( "span" , { children: [
+          line( "fw-semibold" , I18n.get( "glare." + key ).replace( "{from}" , day( each.first_day ) ).replace( "{to}" , day( each.last_day ) ) ),
+          line( "small" , I18n.get( "glare.season_" + each.level ).replace( "{from}" , time( each.leave_from ) ).replace( "{to}" , time( each.leave_to ) ) ),
+          line( "small" , I18n.get( "glare.season_worst" ).replace( "{day}" , ClockRules.dayText( worst ) ).replace( "{time}" , this.time( each.worst_at ) ).replace( "{amount}" , this.amounts( each ) ) ),
+        ] } ),
+      ],
+      on: { click: () => pick( worst , this.minutesOf( each.worst_at.slice( 11 , 16 ) ) ) },
+    } );
   },
 
   // What a leg has when the drive is left at that time.
@@ -708,6 +803,7 @@ const Glare = {
       Dom.text( times , clock( begins ) + " – " + clock( begins + leg.seconds ) + ", " + this.distance( leg.meters ) );
       Dom.text( amount , up || mine.strong_seconds || mine.some_seconds ? this.amounts( mine ) : I18n.get( "glare.leg_down" ) );
       now.style.left = ( this.shown.leaves / 14.4 ) + "%";
+      card.time.style.top = ( this.shown.leaves / 14.4 ) + "%";
       this.readLeg( card , this.shown.leaves );
       Dom.swap( dial , this.dial( leg.heading , sun , up ) );
     } );

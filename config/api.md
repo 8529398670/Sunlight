@@ -4889,7 +4889,7 @@ Puts back a drive you deleted in the last ten minutes.
 
 Check a drive for sun glare
 
-Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.
+Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst, for the drive and for each leg. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.
 
 |  |  |
 |---|---|
@@ -4962,6 +4962,16 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `routes[].legs[].strong_seconds` | integer | yes |  |  |
 | `routes[].legs[].sun_direction` | number | yes |  |  |
 | `routes[].legs[].sun_height` | number | yes |  | Degrees above the horizon. Below 0, the sun is down. |
+| `routes[].legs[].year` | array of object | yes |  | The parts of the year to avoid on this leg, the worst first. Empty when it has none, or under half a minute. |
+| `routes[].legs[].year[].first_day` | string | yes |  |  |
+| `routes[].legs[].year[].last_day` | string | yes |  | Before first_day when the season goes on over the new year. |
+| `routes[].legs[].year[].leave_from` | string | yes |  | The earliest time of leaving that gives it on any of those days, as HH:MM. The times move with the season. |
+| `routes[].legs[].year[].leave_to` | string | yes |  | HH:MM, 24-hour, on the clock where the drive starts. |
+| `routes[].legs[].year[].level` | string | yes | one of `some`, `strong` | The glare it is a season of. some only on a leg that never has strong glare. |
+| `routes[].legs[].year[].some_seconds` | integer | yes |  |  |
+| `routes[].legs[].year[].strong_seconds` | integer | yes |  | At the worst time. |
+| `routes[].legs[].year[].worst_at` | string | yes |  | The day and time of leaving with the most glare, and of equals the one with the sun closest to straight ahead. |
+| `routes[].legs[].year_levels` | array of string | yes |  | Empty unless with_line. For each day in the route's year, one digit for leaving at every 10 minutes from 00:00: 0 no glare on this leg, 1 some, 2 strong on under half of it, 3 strong on half or more. |
 | `routes[].line` | array of object | yes |  | Empty unless with_line. |
 | `routes[].line[].level` | string | yes | one of `none`, `some`, `strong` |  |
 | `routes[].line[].points` | array of array of any | yes |  | Latitude and longitude, in the order driven. |
