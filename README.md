@@ -7,7 +7,7 @@ Daylight, clock changes and the sun, for any place.
 | Today | First light, sunrise, solar noon, sunset, last light and day length for any date, and a week with Willy Weather's times beside the calculated ones |
 | Clock changes | The same sun on three clocks: as it is, summer clock all year, winter clock all year |
 | Sun and shade | The sunniest and least sunny parts of the Earth, and where the sun stands over a place: its path, direction, height and the shadows it makes |
-| Glare | When the sun will be in your eyes on a drive: where along the route, which route has less, the best time to leave, and the same drive through the year |
+| Glare | When the sun will be in your eyes on a drive: where along the route and on which leg, which route has less, with stops you add, the best time to leave, and the same drive through the year |
 | Solar system | The planets on any day, and how the Earth leans |
 
 Places are searched by city or ZIP code, drives by address, and both are saved
@@ -43,6 +43,9 @@ them all), and `~/.config/sunlight/` the data. The API is in
   buildings, trees and clouds are not counted. The whole day is worked out at
   every 5 minutes. The cloud forecast shown beside it is Open-Meteo's, for the
   start of the drive, up to 16 days ahead.
+- **Legs:** the pieces are joined into legs where the drive keeps its way to
+  within 30°; one under a minute joins its neighbor. Road names come from OSRM,
+  Valhalla and Google. Other route services give the direction only.
 - **Driving routes:** [OSRM](https://project-osrm.org)'s public server, with no
   key and no traffic. Google, Valhalla, OpenRouteService, GraphHopper, TomTom,
   Mapbox and HERE can be chosen instead; keys go on the Account screen. Google

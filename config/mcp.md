@@ -1072,7 +1072,7 @@ Runs drives_delete once per item: items holds each call's arguments, shared the 
 
 ## drives_list
 
-The drives you saved, by name, a page at a time. Pass a drive's start, end, leave and engine to glare_check.
+The drives you saved, by name, a page at a time. Pass a drive's start, end, stops, leave and engine to glare_check; its places take lat and lon only.
 
 |  |  |
 |---|---|
@@ -1163,6 +1163,10 @@ Adds a drive to your list, up to 50.
 | `start.lat` | number | yes | -90 to 90 |  |
 | `start.lon` | number | yes | -180 to 180 |  |
 | `start.name` | string | yes | 1 to 200 characters |  |
+| `stops` | array of object | no |  | Driven through in this order. |
+| `stops[].lat` | number | yes | -90 to 90 |  |
+| `stops[].lon` | number | yes | -180 to 180 |  |
+| `stops[].name` | string | yes | 1 to 200 characters |  |
 
 ## files_delete
 
@@ -1338,7 +1342,7 @@ Reserve room for a file and get where to send it. The bytes do not go through MC
 
 ## glare_check
 
-Plans the drive and says when the sun will be in the driver's eyes on each way there, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.
+Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.
 
 |  |  |
 |---|---|
@@ -1359,6 +1363,9 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `start` | object | yes |  |  |
 | `start.lat` | number | yes | -90 to 90 |  |
 | `start.lon` | number | yes | -180 to 180 |  |
+| `stops` | array of object | no |  | Places to drive through on the way, in order. With any, there is usually one route. No time is spent at them. |
+| `stops[].lat` | number | yes | -90 to 90 |  |
+| `stops[].lon` | number | yes | -180 to 180 |  |
 | `timezone` | string | no | at most 64 characters | The start's time zone, such as America/New_York. Left out, it is looked up. |
 | `with_line` | boolean | no |  | Also answer each route's line, for drawing it on a map, and day_levels. |
 

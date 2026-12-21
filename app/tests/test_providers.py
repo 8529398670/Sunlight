@@ -211,9 +211,30 @@ class OSRM( NoNetwork ):
         self.assertIsNone( found[ 0 ].times )
         self.assertEqual( len( found[ 0 ].coords ) , 4 )
 
+    def test_the_steps_name_the_roads( self ) -> None:
+        steps = [
+            { "name": "High Street" , "ref": "US 23; SR 3" , "geometry": encode( self.LINE[ :3 ] , 6 ) , "maneuver": { "type": "depart" } } ,
+            { "name": "" , "geometry": encode( self.LINE[ 2: ] , 6 ) , "maneuver": { "type": "turn" } } ,
+            { "name": "" , "geometry": encode( [ self.LINE[ -1 ] ] * 2 , 6 ) , "maneuver": { "type": "arrive" } } ,
+        ]
+        found , address = self.fetch( self.answer( [ { "steps": steps } ] ) )
+        self.assertIn( "steps=true" , address )
+        self.assertEqual( found[ 0 ].roads , [ "High Street (US 23)" , "High Street (US 23)" , "" ] )
+        self.assertIsNone( self.fetch( self.answer( [ { "steps": steps[ :1 ] } ] ) )[ 0 ][ 0 ].roads )
+
     def test_no_annotation_gives_none( self ) -> None:
         found , _ = self.fetch( self.answer( [ { } ] ) )
         self.assertIsNone( found[ 0 ].times )
+
+
+class Valhalla( NoNetwork ):
+    def test_the_maneuvers_name_the_roads( self ) -> None:
+        line = [ ( 39.96 , -82.99 ) , ( 40.0 , -83.0 ) , ( 40.1 , -83.02 ) , ( 40.29 , -83.06 ) ]
+        maneuvers = [ { "street_names": [ "Broad Street" , "US 40" ] , "begin_shape_index": 0 , "end_shape_index": 2 } , { "begin_shape_index": 2 , "end_shape_index": 3 } , { "begin_shape_index": 3 , "end_shape_index": 3 } ]
+        answer = { "trip": { "summary": { "time": 100 , "length": 5 } , "legs": [ { "shape": encode( line , 6 ) , "maneuvers": maneuvers } ] } }
+        with mock.patch.object( valhalla , "request_json" , return_value=answer ):
+            found = valhalla.fetch( POINTS , Ask() , "" , "https://valhalla.example" , 5.0 )
+        self.assertEqual( found[ 0 ].roads , [ "Broad Street" , "Broad Street" , "" ] )
 
 
 class Google( NoNetwork ):
@@ -272,6 +293,14 @@ class Google( NoNetwork ):
             found , _ , _ = self.fetch( [ self.route( steps ) ] )
             self.assertIsNone( found[ 0 ].times )
             self.assertEqual( found[ 0 ].coords , polyline.decode( encode( self.STEP_ONE + self.STEP_TWO[ 1: ] , 5 ) , 5 ) )
+
+    def test_the_instructions_name_the_roads( self ) -> None:
+        steps = [ self.step( self.STEP_ONE , "100s" ) , self.step( self.STEP_TWO , "100s" ) ]
+        steps[ 0 ][ "navigationInstruction" ] = { "instructions": "Head north on N High St toward E Gay St" }
+        steps[ 1 ][ "navigationInstruction" ] = { "instructions": "Turn right onto E Broad St\nDestination will be on the left" }
+        self.assertEqual( self.fetch( [ self.route( steps ) ] )[ 0 ][ 0 ].roads , [ "N High St" , "N High St" , "E Broad St" ] )
+        for words in ( "Take exit 9 toward Dayton" , "Destination will be on the right" , "" ):
+            self.assertEqual( google._road( { "navigationInstruction": { "instructions": words } } ) , "" )
 
     def test_plain_asks_are_traffic_unaware( self ) -> None:
         _ , body , _ = self.fetch( [ self.route( [] ) ] )

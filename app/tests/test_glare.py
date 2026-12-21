@@ -128,6 +128,53 @@ class Known( unittest.TestCase ):
         self.assertGreater( found[ 0 ].start , 7 * 3600 )
 
 
+class Legs( unittest.TestCase ):
+    @staticmethod
+    def around( *ways: tuple[ int , int ] ) -> list[ glare.Piece ]:
+        """A drive of ( heading , seconds ) after ( heading , seconds )."""
+        pieces: list[ glare.Piece ] = []
+        for heading , seconds in ways:
+            for _ in range( seconds // 20 ):
+                pieces.append( glare.Piece( 20.0 * len( pieces ) , 20.0 , LAT , LON , float( heading ) , [] ) )
+        return pieces
+
+    def ways( self , *ways: tuple[ int , int ] ) -> list[ tuple[ int , int ] ]:
+        pieces = self.around( *ways )
+        found = glare.legs( pieces )
+        self.assertEqual( sum( leg.count for leg in found ) , len( pieces ) )
+        self.assertEqual( [ leg.first for leg in found ] , [ sum( leg.count for leg in found[ :index ] ) for index in range( len( found ) ) ] )
+        return [ ( round( leg.heading ) % 360 , round( leg.seconds ) ) for leg in found ]
+
+    def test_a_turn_starts_a_leg( self ) -> None:
+        self.assertEqual( self.ways( ( 270 , 300 ) , ( 0 , 200 ) , ( 90 , 60 ) ) , [ ( 270 , 300 ) , ( 0 , 200 ) , ( 90 , 60 ) ] )
+
+    def test_across_north_is_no_turn( self ) -> None:
+        self.assertEqual( self.ways( ( 350 , 200 ) , ( 10 , 200 ) ) , [ ( 0 , 400 ) ] )
+
+    def test_a_short_jog_joins_a_neighbor( self ) -> None:
+        self.assertEqual( len( self.ways( ( 270 , 300 ) , ( 0 , 40 ) , ( 270 , 300 ) ) ) , 1 )
+
+    def test_a_long_drive_has_no_crowd_of_legs( self ) -> None:
+        self.assertLessEqual( len( self.ways( *( ( 90 * ( index % 2 ) , 80 ) for index in range( 80 ) ) ) ) , glare.LEGS_MOST )
+        self.assertEqual( glare.legs( [] ) , [] )
+
+    def test_the_glare_is_on_the_west_leg( self ) -> None:
+        day = date( 2026 , 9 , 22 )
+        pieces = self.around( ( 0 , 300 ) , ( 270 , 300 ) , ( 180 , 300 ) , ( 90 , 300 ) )
+        suns = glare.seen( pieces , sun.sun_day( LAT , LON , OHIO , day ).sunset - timedelta( minutes=40 ) )
+        strong = [ glare.totals( pieces[ leg.first:leg.first + leg.count ] , suns[ leg.first:leg.first + leg.count ] )[ 0 ] for leg in glare.legs( pieces ) ]
+        self.assertEqual( strong , [ 0 , 300 , 0 , 0 ] )
+
+    def test_the_roads_of_a_leg( self ) -> None:
+        coords = [ ( LAT , LON + 0.01 * step ) for step in range( 5 ) ]
+        times = [ 0.0 , 100.0 , 110.0 , 200.0 , 300.0 ]
+        roads = [ "Broad St" , "Ramp" , "" , "Main St" ]
+        self.assertEqual( glare.roads_between( coords , times , 300 , roads , 0 , 300 ) , [ "Broad St" , "Main St" ] )
+        self.assertEqual( glare.roads_between( coords , times , 300 , roads , 0 , 120 ) , [ "Broad St" ] )
+        self.assertEqual( glare.roads_between( coords , times , 300 , roads , 120 , 190 ) , [] )
+        self.assertEqual( glare.roads_between( coords , times , 300 , None , 0 , 300 ) , [] )
+
+
 class WholeDay( unittest.TestCase ):
     def test_it_agrees_with_one_drive_at_a_time( self ) -> None:
         # A bend, and the days the clocks change.

@@ -644,6 +644,10 @@
                   </div>
                   <div id="glare-end-results" class="mt-2" aria-live="polite"></div>
                 </div>
+                <div class="col-12">
+                  <div id="glare-stops" role="group" data-i18n-attr="aria-label:glare.stops_label"></div>
+                  <button id="glare-add-stop" type="button" class="btn btn-sm btn-outline-secondary"><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="glare.add_stop"></span></button>
+                </div>
                 <div class="col-sm-6">
                   <label for="glare-date" class="form-label" data-i18n="glare.date_label"></label>
                   <input id="glare-date" class="form-control" type="date" min="1970-01-01" max="2100-12-31" required />
@@ -702,6 +706,13 @@
               <div class="card-body">
                 <h3 class="card-title" data-i18n="glare.routes_heading"></h3>
                 <div id="glare-routes" class="row row-cols-1 row-cols-md-3 g-3"></div>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-body">
+                <h3 class="card-title" data-i18n="glare.legs_heading"></h3>
+                <p class="card-text" data-i18n="glare.legs_about"></p>
+                <ol id="glare-legs" class="list-unstyled row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 mb-0"></ol>
               </div>
             </section>
             <section class="card">

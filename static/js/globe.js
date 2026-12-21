@@ -124,8 +124,9 @@ class GlobeView {
   }
 
   // A drive, in the pieces it was answered in: [ { level , points } ],
-  // points being [ lat , lon ]. keepView leaves the camera where it is.
-  setRoute( pieces , keepView ) {
+  // points being [ lat , lon ]. keepView leaves the camera where it is. stops
+  // are the places on the way: [ { lat , lon } ].
+  setRoute( pieces , keepView , stops = [] ) {
     if ( this.lines ) this.scene.primitives.remove( this.lines );
     this.lines = this.scene.primitives.add( new Cesium.PolylineCollection() );
     this.points.removeAll();
@@ -155,6 +156,13 @@ class GlobeView {
       pixelSize: 12,
       color: Cesium.Color.fromCssColorString( fill ),
       outlineColor: Cesium.Color.fromCssColorString( fill === "#ffffff" ? "#111111" : "#ffffff" ),
+      outlineWidth: 3,
+    } ) );
+    stops.forEach( ( stop ) => this.points.add( {
+      position: spots( [ [ stop.lat , stop.lon ] ] )[ 0 ],
+      pixelSize: 10,
+      color: Cesium.Color.fromCssColorString( "#8a8a8a" ),
+      outlineColor: Cesium.Color.WHITE,
       outlineWidth: 3,
     } ) );
     const middle = Cesium.Cartographic.fromCartesian( this.route.center );

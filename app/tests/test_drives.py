@@ -68,6 +68,32 @@ class Check( RoutesTestCase ):
         # Driving back is into the sunrise.
         self.assertIn( "T07:" , back[ "day" ][ 0 ][ "worst_at" ] )
 
+    def test_each_leg_has_its_own_glare( self ) -> None:
+        # West, north, then back east.
+        line = [ ( 40.0 , -83.0 - 0.01 * step ) for step in range( 21 ) ] + [ ( 40.0 + 0.01 * step , -83.2 ) for step in range( 1 , 16 ) ]
+        line += [ ( 40.15 , -83.2 + 0.01 * step ) for step in range( 1 , 21 ) ]
+        self.fetch.side_effect = lambda *_: [ Candidate( coords=line , seconds=1800.0 , meters=50000.0 , roads=[ "Broad St" ] * 20 + [ "High St" ] * 35 ) ]
+        route = self.check( with_line=True )[ 1 ][ "routes" ][ 0 ]
+        west , north , east = route[ "legs" ]
+        self.assertEqual( ( west[ "roads" ] , east[ "roads" ] ) , ( [ "Broad St" ] , [ "High St" ] ) )
+        for leg , heading in ( ( west , 270 ) , ( north , 0 ) , ( east , 90 ) ):
+            self.assertLess( abs( ( leg[ "heading" ] - heading + 180 ) % 360 - 180 ) , 5 )
+        self.assertGreater( west[ "strong_seconds" ] , 500 )
+        self.assertEqual( ( north[ "strong_seconds" ] , east[ "strong_seconds" ] , north[ "day" ] ) , ( 0 , 0 , [] ) )
+        self.assertIn( "T07:" , east[ "day" ][ 0 ][ "worst_at" ] )
+        self.assertEqual( sum( leg[ "strong_seconds" ] for leg in route[ "legs" ] ) , route[ "strong_seconds" ] )
+        self.assertEqual( sum( leg[ "pieces" ] for leg in route[ "legs" ] ) , len( route[ "line" ] ) )
+        self.assertEqual( ( west[ "ends" ] , east[ "ends" ] ) , ( north[ "begins" ] , route[ "arrives" ] ) )
+
+    def test_stops_are_driven_through_in_order( self ) -> None:
+        stops = [ { "lat": 40.1 , "lon": -83.1 } , { "lat": 40.2 , "lon": -83.2 } ]
+        self.assertEqual( self.check( stops=stops )[ 0 ] , 200 )
+        self.assertEqual( self.fetch.call_args[ 0 ][ 1 ] , [ ( 40.0 , -83.0 ) , ( 40.1 , -83.1 ) , ( 40.2 , -83.2 ) , ( 40.0 , -83.4 ) ] )
+        # There and back is a drive only with somewhere to go.
+        self.assertEqual( self.check( stops=stops , end=START )[ 0 ] , 200 )
+        self.assertEqual( self.check( stops=[ START ] , end=START )[ 0 ] , 400 )
+        self.assertEqual( self.check( stops=stops * 6 )[ 0 ] , 400 )
+
     def test_clouds_are_only_asked_for_when_forecast( self ) -> None:
         self.assertEqual( self.check( date="2001-09-22" )[ 1 ][ "clouds" ] , [] )
         self.clouds.assert_not_called()
@@ -307,6 +333,18 @@ class Saved( RoutesTestCase ):
                 self.assertEqual( self.call( "POST" , "/api/drives" , key=self.user_key , body={ **DRIVE , **changes } )[ 0 ] , 400 )
         with mock.patch.object( drives , "DRIVES_MOST" , 0 ):
             self.assertEqual( self.call( "POST" , "/api/drives" , key=self.user_key , body=DRIVE )[ 0 ] , 409 )
+
+    def test_stops_are_kept_in_order( self ) -> None:
+        stops = [ { "name": name , "lat": lat , "lon": 5.0 } for name , lat in ( ( "Gym" , 2.0 ) , ( "Bakery" , 1.0 ) ) ]
+        self.assertEqual( self.call( "POST" , "/api/drives" , key=self.user_key , body={ **DRIVE , "stops": stops } )[ 0 ] , 201 )
+        self.assertEqual( self.call( "GET" , "/api/drives" , key=self.user_key )[ 1 ][ "drives" ][ 0 ][ "stops" ] , stops )
+
+    def test_a_drive_saved_before_stops_has_none( self ) -> None:
+        self.call( "POST" , "/api/drives" , key=self.user_key , body=DRIVE )
+        [ ( key , record ) ] = self.store.all( BUCKET_DRIVES )
+        del record[ "stops" ]
+        self.store.put( BUCKET_DRIVES , key , record )
+        self.assertEqual( self.call( "GET" , "/api/drives" , key=self.user_key )[ 1 ][ "drives" ][ 0 ][ "stops" ] , [] )
 
     def test_addresses_are_unreadable_on_disk( self ) -> None:
         self.call( "POST" , "/api/drives" , key=self.user_key , body=DRIVE )

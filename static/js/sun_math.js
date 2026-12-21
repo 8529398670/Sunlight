@@ -81,8 +81,9 @@ const SunMath = {
     return I18n.get( "sun.length" ).replace( "{hours}" , Math.floor( minutes / 60 ) ).replace( "{minutes}" , minutes % 60 );
   },
 
-  compass( degrees ) {
-    return I18n.get( "sun.compass_" + [ "n" , "ne" , "e" , "se" , "s" , "sw" , "w" , "nw" ][ Math.round( degrees / 45 ) % 8 ] );
+  // names is where the eight names are: short ones, unless told otherwise.
+  compass( degrees , names = "sun.compass_" ) {
+    return I18n.get( names + [ "n" , "ne" , "e" , "se" , "s" , "sw" , "w" , "nw" ][ Math.round( degrees / 45 ) % 8 ] );
   },
 
   svg( tag , attrs , children ) {

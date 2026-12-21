@@ -7,10 +7,12 @@ two-point drive.
 
 Plain asks are TRAFFIC_UNAWARE. An ask with a departure time (Ask.depart) is
 TRAFFIC_AWARE for that time. Each route carries the time at every coordinate,
-built from its steps when Google gave all of them (see _from_steps)."""
+built from its steps when Google gave all of them (see _from_steps), and the
+road names its instructions mention."""
 from __future__ import annotations
 
 import math
+import re
 
 from app.roads.providers import polyline
 from app.roads.providers.base import Ask , Candidate , Engine , Points , ProviderError , request_json
@@ -30,7 +32,11 @@ def _place( lat: float , lon: float ) -> dict:
 
 
 FIELDS = ( "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,"
-          "routes.legs.steps.staticDuration,routes.legs.steps.polyline.encodedPolyline" )
+          "routes.legs.steps.staticDuration,routes.legs.steps.polyline.encodedPolyline,"
+          "routes.legs.steps.navigationInstruction.instructions" )
+
+# Google names a road only in words: "Turn left onto W Broad St".
+ROAD = re.compile( r"\b(?:onto|on) (?!the (?:left|right)\b)(.+?)(?= toward\b|\n|$)" )
 
 
 def _seconds( value: object ) -> float:
@@ -48,8 +54,14 @@ def _meters( a: tuple[ float , float ] , b: tuple[ float , float ] ) -> float:
     return 12742000.0 * math.asin( min( 1.0 , math.sqrt( half ) ) )
 
 
-def _from_steps( route: dict , seconds: float ) -> tuple[ list[ tuple[ float , float ] ] , list[ float ] ] | None:
-    """The line and the time at each of its points, from the route's steps:
+def _road( step: dict ) -> str:
+    found = ROAD.search( str( ( step.get( "navigationInstruction" ) or {} ).get( "instructions" ) or "" ) )
+    return found.group( 1 ).strip()[ :100 ] if found else ""
+
+
+def _from_steps( route: dict , seconds: float ) -> tuple[ list[ tuple[ float , float ] ] , list[ float ] , list[ str ] ] | None:
+    """The line, the time at each of its points and the road between them,
+    from the route's steps:
     each step's duration is spread along its points by distance, then the
     times are scaled so the last one is the route's duration (the steps are
     without traffic, the route's duration may not be). None unless every step
@@ -59,6 +71,7 @@ def _from_steps( route: dict , seconds: float ) -> tuple[ list[ tuple[ float , f
         return None
     coords: list[ tuple[ float , float ] ] = []
     times: list[ float ] = []
+    roads: list[ str ] = []
     elapsed = 0.0
     for step in steps:
         encoded = ( step.get( "polyline" ) or {} ).get( "encodedPolyline" )
@@ -67,6 +80,7 @@ def _from_steps( route: dict , seconds: float ) -> tuple[ list[ tuple[ float , f
         line = polyline.decode( encoded , 5 )
         if not line:
             return None
+        road = _road( step )
         length = _seconds( step[ "staticDuration" ] )
         reach = [ 0.0 ]
         for before , after in zip( line , line[ 1: ] ):
@@ -74,6 +88,8 @@ def _from_steps( route: dict , seconds: float ) -> tuple[ list[ tuple[ float , f
         for index , point in enumerate( line ):
             if index == 0 and coords and coords[ -1 ] == point:
                 continue
+            if coords:
+                roads.append( road )
             coords.append( point )
             times.append( elapsed + ( length * reach[ index ] / reach[ -1 ] if reach[ -1 ] > 0 else ( length if index else 0.0 ) ) )
         elapsed += length
@@ -82,7 +98,7 @@ def _from_steps( route: dict , seconds: float ) -> tuple[ list[ tuple[ float , f
     scale = seconds / times[ -1 ]
     scaled = [ round( moment * scale , 3 ) for moment in times ]
     scaled[ -1 ] = seconds
-    return coords , scaled
+    return coords , scaled , roads
 
 
 def fetch( points: Points , ask: Ask | bool , key: str , url: str , timeout: float ) -> list[ Candidate ]:
@@ -111,11 +127,12 @@ def fetch( points: Points , ask: Ask | bool , key: str , url: str , timeout: flo
     for route in answer.get( "routes" , [] ):
         seconds = _seconds( route.get( "duration" , "0s" ) )
         stepped = _from_steps( route , seconds )
+        roads: list[ str ] | None = None
         if stepped:
-            coords , times = stepped
+            coords , times , roads = stepped
         else:
             coords , times = polyline.decode( ( route.get( "polyline" ) or {} ).get( "encodedPolyline" , "" ) , 5 ) , None
-        out.append( Candidate( coords=coords , seconds=seconds , meters=float( route.get( "distanceMeters" , 0 ) ) , times=times ) )
+        out.append( Candidate( coords=coords , seconds=seconds , meters=float( route.get( "distanceMeters" , 0 ) ) , times=times , roads=roads if roads and any( roads ) else None ) )
     if not out:
         raise ProviderError( "no route found" )
     return out

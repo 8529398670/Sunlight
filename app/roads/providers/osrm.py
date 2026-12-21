@@ -3,7 +3,8 @@ key; or your own (providers.osrm_url).
 
 The demo's car profile can exclude motorways, nothing finer, so backroads
 mode only drops freeways. Alternatives on a two-point drive. Each route also
-carries the time at every coordinate (annotations=duration)."""
+carries the time at every coordinate (annotations=duration) and the name of
+every road (steps=true)."""
 from __future__ import annotations
 
 from app.roads.providers import polyline
@@ -12,7 +13,7 @@ from app.roads.providers.base import Ask , Candidate , Engine , Points , Provide
 
 def _ask( points: Points , url: str , timeout: float , exclude: bool ) -> dict:
     where = ";".join( f"{lon:.6f},{lat:.6f}" for lat , lon in points )
-    params = { "overview": "full" , "geometries": "polyline6" , "alternatives": "true" if len( points ) == 2 else "false" , "steps": "false" ,
+    params = { "overview": "full" , "geometries": "polyline6" , "alternatives": "true" if len( points ) == 2 else "false" , "steps": "true" ,
               "annotations": "duration" }
     if exclude:
         params[ "exclude" ] = "motorway"
@@ -34,7 +35,7 @@ def fetch( points: Points , ask: Ask | bool , key: str , url: str , timeout: flo
     for route in answer.get( "routes" , [] ):
         coords = polyline.decode( route[ "geometry" ] , 6 )
         out.append( Candidate( coords=coords , seconds=float( route[ "duration" ] ) , meters=float( route[ "distance" ] ) ,
-                              times=_times( route , len( coords ) ) ) )
+                              times=_times( route , len( coords ) ) , roads=_roads( route , len( coords ) ) ) )
     return out
 
 
@@ -52,6 +53,21 @@ def _times( route: dict , count: int ) -> list[ float ] | None:
                 return None
             times.append( times[ -1 ] + float( seconds ) )
     return times if len( times ) == count else None
+
+
+def _roads( route: dict , count: int ) -> list[ str ] | None:
+    """The road after each coordinate but the last, from the steps. None
+    unless the steps add up to the line."""
+    roads: list[ str ] = []
+    for leg in route.get( "legs" , [] ):
+        for step in leg.get( "steps" ) or []:
+            # Arriving is a step too, one that goes nowhere.
+            if ( step.get( "maneuver" ) or {} ).get( "type" ) == "arrive":
+                continue
+            name , number = step.get( "name" ) or "" , ( step.get( "ref" ) or "" ).split( ";" )[ 0 ].strip()
+            road = f"{name} ({number})" if name and number and number not in name else name or number
+            roads += [ road ] * ( len( polyline.decode( step.get( "geometry" ) or "" , 6 ) ) - 1 )
+    return roads if roads and len( roads ) == count - 1 else None
 
 
 ENGINE = Engine(

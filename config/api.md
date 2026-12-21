@@ -4692,6 +4692,10 @@ The drives you saved, by name, a page at a time.
 | `drives[].start.lat` | number | yes |  |  |
 | `drives[].start.lon` | number | yes |  |  |
 | `drives[].start.name` | string | yes |  |  |
+| `drives[].stops` | array of object | yes |  | Driven through in this order. |
+| `drives[].stops[].lat` | number | yes |  |  |
+| `drives[].stops[].lon` | number | yes |  |  |
+| `drives[].stops[].name` | string | yes |  |  |
 | `next` | integer or null | yes |  | Offset of the next page, or null on the last one. |
 | `total` | integer | yes |  |  |
 
@@ -4723,6 +4727,10 @@ Adds a drive to your list, up to 50.
 | `start.lat` | number | yes | -90 to 90 |  |
 | `start.lon` | number | yes | -180 to 180 |  |
 | `start.name` | string | yes | 1 to 200 characters |  |
+| `stops` | array of object | no |  | Driven through in this order. |
+| `stops[].lat` | number | yes | -90 to 90 |  |
+| `stops[].lon` | number | yes | -180 to 180 |  |
+| `stops[].name` | string | yes | 1 to 200 characters |  |
 
 **Reply 201**: Created
 
@@ -4741,6 +4749,10 @@ Adds a drive to your list, up to 50.
 | `start.lat` | number | yes |  |  |
 | `start.lon` | number | yes |  |  |
 | `start.name` | string | yes |  |  |
+| `stops` | array of object | yes |  | Driven through in this order. |
+| `stops[].lat` | number | yes |  |  |
+| `stops[].lon` | number | yes |  |  |
+| `stops[].name` | string | yes |  |  |
 
 ### POST /api/drives/{drive_id}/delete
 
@@ -4814,6 +4826,10 @@ Changes what you call it.
 | `start.lat` | number | yes |  |  |
 | `start.lon` | number | yes |  |  |
 | `start.name` | string | yes |  |  |
+| `stops` | array of object | yes |  | Driven through in this order. |
+| `stops[].lat` | number | yes |  |  |
+| `stops[].lon` | number | yes |  |  |
+| `stops[].name` | string | yes |  |  |
 
 ### POST /api/drives/{drive_id}/restore
 
@@ -4856,6 +4872,10 @@ Puts back a drive you deleted in the last ten minutes.
 | `start.lat` | number | yes |  |  |
 | `start.lon` | number | yes |  |  |
 | `start.name` | string | yes |  |  |
+| `stops` | array of object | yes |  | Driven through in this order. |
+| `stops[].lat` | number | yes |  |  |
+| `stops[].lon` | number | yes |  |  |
+| `stops[].name` | string | yes |  |  |
 
 ## Glare
 
@@ -4869,7 +4889,7 @@ Puts back a drive you deleted in the last ten minutes.
 
 Check a drive for sun glare
 
-Plans the drive and says when the sun will be in the driver's eyes on each way there, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.
+Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.
 
 |  |  |
 |---|---|
@@ -4891,6 +4911,9 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `start` | object | yes |  |  |
 | `start.lat` | number | yes | -90 to 90 |  |
 | `start.lon` | number | yes | -180 to 180 |  |
+| `stops` | array of object | no |  | Places to drive through on the way, in order. With any, there is usually one route. No time is spent at them. |
+| `stops[].lat` | number | yes | -90 to 90 |  |
+| `stops[].lon` | number | yes | -180 to 180 |  |
 | `timezone` | string | no | at most 64 characters | The start's time zone, such as America/New_York. Left out, it is looked up. |
 | `with_line` | boolean | no |  | Also answer each route's line, for drawing it on a map, and day_levels. |
 
@@ -4917,6 +4940,28 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `routes[].leave_times[].leave_at` | string | yes |  |  |
 | `routes[].leave_times[].some_seconds` | integer | yes |  |  |
 | `routes[].leave_times[].strong_seconds` | integer | yes |  |  |
+| `routes[].legs` | array of object | yes |  | The drive cut where its direction changes, in order. Together they are the whole of it. |
+| `routes[].legs[].angle` | number | yes |  | Degrees between straight ahead and the sun. |
+| `routes[].legs[].begins` | string | yes |  |  |
+| `routes[].legs[].day` | array of object | yes |  | As the route's day, for this leg alone: the times of leaving on the whole drive that put glare on it. |
+| `routes[].legs[].day[].leave_from` | string | yes |  |  |
+| `routes[].legs[].day[].leave_to` | string | yes |  |  |
+| `routes[].legs[].day[].some_seconds` | integer | yes |  |  |
+| `routes[].legs[].day[].strong_from` | string | yes |  | The first of them with strong glare. Empty when none has it. |
+| `routes[].legs[].day[].strong_seconds` | integer | yes |  | At the worst time. |
+| `routes[].legs[].day[].strong_to` | string | yes |  |  |
+| `routes[].legs[].day[].worst_at` | string | yes |  |  |
+| `routes[].legs[].ends` | string | yes |  |  |
+| `routes[].legs[].first_piece` | integer | yes |  | Where it starts in line, and in each of day_levels, counting from 0. |
+| `routes[].legs[].heading` | number | yes |  | The way you drive, in degrees clockwise from north. |
+| `routes[].legs[].meters` | integer | yes |  |  |
+| `routes[].legs[].pieces` | integer | yes |  | How many of them it has. |
+| `routes[].legs[].roads` | array of string | yes |  | The one or two roads that are most of it. Empty when the route service named none. |
+| `routes[].legs[].seconds` | integer | yes |  |  |
+| `routes[].legs[].some_seconds` | integer | yes |  |  |
+| `routes[].legs[].strong_seconds` | integer | yes |  |  |
+| `routes[].legs[].sun_direction` | number | yes |  |  |
+| `routes[].legs[].sun_height` | number | yes |  | Degrees above the horizon. Below 0, the sun is down. |
 | `routes[].line` | array of object | yes |  | Empty unless with_line. |
 | `routes[].line[].level` | string | yes | one of `none`, `some`, `strong` |  |
 | `routes[].line[].points` | array of array of any | yes |  | Latitude and longitude, in the order driven. |

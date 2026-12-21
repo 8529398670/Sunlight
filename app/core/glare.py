@@ -50,6 +50,15 @@ WINDOW_SECONDS = 30.0
 # Two spells of leaving times closer than this are one.
 WINDOW_GAP_MINUTES = 15
 
+# Neighbors whose headings differ by no more than this are one leg.
+LEG_TURN_DEGREES = 30.0
+# A shorter leg joins the neighbor closest to its way, as does one shorter
+# than a LEGS_MOST-th of the drive.
+LEG_SECONDS = 60.0
+LEGS_MOST = 20
+# A second road is named when it is this much of a leg.
+ROAD_SHARE = 0.25
+
 Point = tuple[ float , float ]
 
 
@@ -237,6 +246,79 @@ def stretches( pieces: list[ Piece ] , suns: list[ Seen ] ) -> list[ Stretch ]:
         if sun.level == STRONG:
             found[ -1 ].strong += piece.seconds
     return found
+
+
+@dataclass
+class Leg:
+    """Neighboring pieces driven one way: those from first, count of them.
+    east and north are the seconds driven toward each."""
+
+    first: int
+    count: int
+    seconds: float
+    east: float
+    north: float
+    heading: float = 0.0
+
+    def __post_init__( self ) -> None:
+        self.heading = math.degrees( math.atan2( self.east , self.north ) ) % 360.0
+
+    def joined( self , after: "Leg" ) -> "Leg":
+        return Leg( self.first , self.count + after.count , self.seconds + after.seconds , self.east + after.east , self.north + after.north )
+
+
+def _apart( a: Leg , b: Leg ) -> float:
+    return abs( ( a.heading - b.heading + 180.0 ) % 360.0 - 180.0 )
+
+
+def legs( pieces: list[ Piece ] ) -> list[ Leg ]:
+    """The drive as the ways it goes: the most alike neighbors are joined
+    until each differs from the next, then the short ones are taken in."""
+    found = [
+        Leg( index , 1 , each.seconds , each.seconds * math.sin( math.radians( each.heading ) ) , each.seconds * math.cos( math.radians( each.heading ) ) )
+        for index , each in enumerate( pieces )
+    ]
+    least = max( LEG_SECONDS , sum( each.seconds for each in pieces ) / LEGS_MOST )
+
+    def bend( index: int ) -> float:
+        # A short piece bends a long leg less than another long one would.
+        a , b = found[ index ] , found[ index + 1 ]
+        return apart[ index ] ** 2 * a.seconds * b.seconds / ( a.seconds + b.seconds )
+
+    while len( found ) > 1:
+        apart = [ _apart( before , after ) for before , after in zip( found , found[ 1: ] ) ]
+        alike = [ index for index , degrees in enumerate( apart ) if degrees <= LEG_TURN_DEGREES ]
+        if alike:
+            at = min( alike , key=bend )
+        else:
+            short = min( range( len( found ) ) , key=lambda index: found[ index ].seconds )
+            # The hair allows for 60 seconds added up from thirds.
+            if found[ short ].seconds >= least - 0.01:
+                break
+            at = min( ( index for index in ( short - 1 , short ) if 0 <= index < len( apart ) ) , key=apart.__getitem__ )
+        found[ at:at + 2 ] = [ found[ at ].joined( found[ at + 1 ] ) ]
+    return found
+
+
+def leg_sun( suns: list[ Seen ] ) -> Seen:
+    """The sun where it is closest to straight ahead on a leg, with it up if
+    it is up on any of it."""
+    return min( suns , key=lambda sun: ( sun.height <= HORIZON_DEGREES , sun.angle ) )
+
+
+def roads_between( coords: list[ Point ] , times: list[ float ] | None , seconds: float , roads: list[ str ] | None , begins: float , ends: float ) -> list[ str ]:
+    """The one or two roads most of that time is spent on, in the order
+    driven. Empty when the route service named none."""
+    clock = _clock( coords , times , seconds )
+    if not roads or len( roads ) != len( clock ) - 1:
+        return []
+    spent: dict[ str , float ] = {}
+    for index , road in enumerate( roads ):
+        inside = min( ends , clock[ index + 1 ] ) - max( begins , clock[ index ] )
+        if road and inside > 0:
+            spent[ road ] = spent.get( road , 0.0 ) + inside
+    most = sorted( spent , key=lambda road: -spent[ road ] )[ :2 ]
+    return [ road for road in spent if road == most[ 0 ] or ( road in most and spent[ road ] >= ROAD_SHARE * ( ends - begins ) ) ]
 
 
 def leaving_at( day: date , minutes: int , zone: ZoneInfo ) -> datetime:

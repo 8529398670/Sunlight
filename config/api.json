@@ -11170,6 +11170,29 @@
                               "name"
                             ],
                             "type": "object"
+                          },
+                          "stops": {
+                            "description": "Driven through in this order.",
+                            "items": {
+                              "properties": {
+                                "lat": {
+                                  "type": "number"
+                                },
+                                "lon": {
+                                  "type": "number"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "lat",
+                                "lon",
+                                "name"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
                           }
                         },
                         "required": [
@@ -11179,7 +11202,8 @@
                           "id",
                           "leave",
                           "name",
-                          "start"
+                          "start",
+                          "stops"
                         ],
                         "type": "object"
                       },
@@ -11312,6 +11336,36 @@
                       "name"
                     ],
                     "type": "object"
+                  },
+                  "stops": {
+                    "description": "Driven through in this order.",
+                    "items": {
+                      "properties": {
+                        "lat": {
+                          "maximum": 90,
+                          "minimum": -90,
+                          "type": "number"
+                        },
+                        "lon": {
+                          "maximum": 180,
+                          "minimum": -180,
+                          "type": "number"
+                        },
+                        "name": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "lat",
+                        "lon",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 10,
+                    "type": "array"
                   }
                 },
                 "required": [
@@ -11386,6 +11440,29 @@
                         "name"
                       ],
                       "type": "object"
+                    },
+                    "stops": {
+                      "description": "Driven through in this order.",
+                      "items": {
+                        "properties": {
+                          "lat": {
+                            "type": "number"
+                          },
+                          "lon": {
+                            "type": "number"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "lat",
+                          "lon",
+                          "name"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [
@@ -11395,7 +11472,8 @@
                     "id",
                     "leave",
                     "name",
-                    "start"
+                    "start",
+                    "stops"
                   ],
                   "type": "object"
                 }
@@ -11620,6 +11698,29 @@
                         "name"
                       ],
                       "type": "object"
+                    },
+                    "stops": {
+                      "description": "Driven through in this order.",
+                      "items": {
+                        "properties": {
+                          "lat": {
+                            "type": "number"
+                          },
+                          "lon": {
+                            "type": "number"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "lat",
+                          "lon",
+                          "name"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [
@@ -11629,7 +11730,8 @@
                     "id",
                     "leave",
                     "name",
-                    "start"
+                    "start",
+                    "stops"
                   ],
                   "type": "object"
                 }
@@ -11762,6 +11864,29 @@
                         "name"
                       ],
                       "type": "object"
+                    },
+                    "stops": {
+                      "description": "Driven through in this order.",
+                      "items": {
+                        "properties": {
+                          "lat": {
+                            "type": "number"
+                          },
+                          "lon": {
+                            "type": "number"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "lat",
+                          "lon",
+                          "name"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [
@@ -11771,7 +11896,8 @@
                     "id",
                     "leave",
                     "name",
-                    "start"
+                    "start",
+                    "stops"
                   ],
                   "type": "object"
                 }
@@ -12683,7 +12809,7 @@
     },
     "/api/glare/check": {
       "post": {
-        "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.",
+        "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.",
         "operationId": "post_api_glare_check",
         "requestBody": {
           "content": {
@@ -12748,6 +12874,30 @@
                       "lon"
                     ],
                     "type": "object"
+                  },
+                  "stops": {
+                    "description": "Places to drive through on the way, in order. With any, there is usually one route. No time is spent at them.",
+                    "items": {
+                      "properties": {
+                        "lat": {
+                          "maximum": 90,
+                          "minimum": -90,
+                          "type": "number"
+                        },
+                        "lon": {
+                          "maximum": 180,
+                          "minimum": -180,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "lat",
+                        "lon"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 10,
+                    "type": "array"
                   },
                   "timezone": {
                     "description": "The start's time zone, such as America/New_York. Left out, it is looked up.",
@@ -12864,6 +13014,120 @@
                                 "leave_at",
                                 "some_seconds",
                                 "strong_seconds"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "legs": {
+                            "description": "The drive cut where its direction changes, in order. Together they are the whole of it.",
+                            "items": {
+                              "properties": {
+                                "angle": {
+                                  "description": "Degrees between straight ahead and the sun.",
+                                  "type": "number"
+                                },
+                                "begins": {
+                                  "type": "string"
+                                },
+                                "day": {
+                                  "description": "As the route's day, for this leg alone: the times of leaving on the whole drive that put glare on it.",
+                                  "items": {
+                                    "properties": {
+                                      "leave_from": {
+                                        "type": "string"
+                                      },
+                                      "leave_to": {
+                                        "type": "string"
+                                      },
+                                      "some_seconds": {
+                                        "type": "integer"
+                                      },
+                                      "strong_from": {
+                                        "description": "The first of them with strong glare. Empty when none has it.",
+                                        "type": "string"
+                                      },
+                                      "strong_seconds": {
+                                        "description": "At the worst time.",
+                                        "type": "integer"
+                                      },
+                                      "strong_to": {
+                                        "type": "string"
+                                      },
+                                      "worst_at": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "leave_from",
+                                      "leave_to",
+                                      "some_seconds",
+                                      "strong_from",
+                                      "strong_seconds",
+                                      "strong_to",
+                                      "worst_at"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "ends": {
+                                  "type": "string"
+                                },
+                                "first_piece": {
+                                  "description": "Where it starts in line, and in each of day_levels, counting from 0.",
+                                  "type": "integer"
+                                },
+                                "heading": {
+                                  "description": "The way you drive, in degrees clockwise from north.",
+                                  "type": "number"
+                                },
+                                "meters": {
+                                  "type": "integer"
+                                },
+                                "pieces": {
+                                  "description": "How many of them it has.",
+                                  "type": "integer"
+                                },
+                                "roads": {
+                                  "description": "The one or two roads that are most of it. Empty when the route service named none.",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "seconds": {
+                                  "type": "integer"
+                                },
+                                "some_seconds": {
+                                  "type": "integer"
+                                },
+                                "strong_seconds": {
+                                  "type": "integer"
+                                },
+                                "sun_direction": {
+                                  "type": "number"
+                                },
+                                "sun_height": {
+                                  "description": "Degrees above the horizon. Below 0, the sun is down.",
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "angle",
+                                "begins",
+                                "day",
+                                "ends",
+                                "first_piece",
+                                "heading",
+                                "meters",
+                                "pieces",
+                                "roads",
+                                "seconds",
+                                "some_seconds",
+                                "strong_seconds",
+                                "sun_direction",
+                                "sun_height"
                               ],
                               "type": "object"
                             },
@@ -13000,6 +13264,7 @@
                           "day",
                           "day_levels",
                           "leave_times",
+                          "legs",
                           "line",
                           "meters",
                           "seconds",

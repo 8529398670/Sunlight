@@ -1,5 +1,5 @@
 """The drives a person saved for the Glare screen: where from and to, the
-usual time to leave, and which route service plans it. The route itself is
+stops on the way, the usual time to leave, and which route service plans it. The route itself is
 not kept: it is asked for again when the drive is opened.
 
 Deleting is soft, with the usual undo window; the purge job drops the rest.
@@ -7,7 +7,7 @@ Deleting is soft, with the usual undo window; the purge job drops the rest.
 from __future__ import annotations
 
 import math
-from dataclasses import asdict , dataclass
+from dataclasses import asdict , dataclass , field
 from datetime import datetime
 
 from app.core import encryption
@@ -49,6 +49,8 @@ class Drive:
     created_at: datetime
     deleted_at: datetime | None = None
     deleted_by: int | None = None
+    # Driven through in this order.
+    stops: list[ Spot ] = field( default_factory=list )
 
     def to_record( self ) -> Record:
         return {
@@ -57,6 +59,7 @@ class Drive:
             "name": self.name ,
             "start": asdict( self.start ) ,
             "end": asdict( self.end ) ,
+            "stops": [ asdict( stop ) for stop in self.stops ] ,
             "leave_minutes": self.leave_minutes ,
             "engine": self.engine ,
             "created_at": to_iso( self.created_at ) ,
@@ -77,6 +80,8 @@ class Drive:
             created_at=from_iso( record[ "created_at" ] ) ,
             deleted_at=from_iso( record.get( "deleted_at" ) ) ,
             deleted_by=record.get( "deleted_by" ) ,
+            # Drives saved before stops existed have none.
+            stops=[ Spot( **stop ) for stop in record.get( "stops" , [] ) ] ,
         )
 
 
@@ -112,7 +117,7 @@ def get_drive( store: Store , user_id: int , drive_id: str ) -> Drive | None:
     return Drive.from_record( record )
 
 
-def save_drive( store: Store , user_id: int , name: str , start: Spot , end: Spot , leave_minutes: int , engine: str ) -> Drive:
+def save_drive( store: Store , user_id: int , name: str , start: Spot , end: Spot , leave_minutes: int , engine: str , stops: list[ Spot ] | None = None ) -> Drive:
     drive = Drive(
         id=encryption.url_token( 12 ) ,
         user_id=user_id ,
@@ -122,6 +127,7 @@ def save_drive( store: Store , user_id: int , name: str , start: Spot , end: Spo
         leave_minutes=leave_minutes ,
         engine=engine ,
         created_at=utc_now() ,
+        stops=[ _clean_spot( stop ) for stop in stops or [] ] ,
     )
     with store.transaction() as transaction:
         if len( _live( [ record for _ , record in transaction.all( BUCKET_DRIVES ) ] , user_id ) ) >= DRIVES_MOST:

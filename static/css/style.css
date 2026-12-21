@@ -962,6 +962,20 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .glare-hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .glare-hours span:first-child { transform: none; }
 .glare-hours span:last-child { transform: translateX(-100%); }
+/* One leg of the drive: which way it goes and where the sun is. */
+.glare-leg { height: 100%; padding: 0.75rem; border: 1px solid var(--app-border); border-inline-start-width: 0.35rem; border-radius: var(--app-radius); }
+.glare-leg[data-level="strong"] { border-inline-start-color: var(--glare-strong); }
+.glare-leg[data-level="some"] { border-inline-start-color: var(--glare-some); }
+.glare-leg[data-level="none"] { border-inline-start-color: var(--glare-none); }
+.glare-leg-text { min-width: 0; overflow-wrap: anywhere; }
+.glare-dial { flex: none; width: 6rem; height: 6rem; }
+.glare-dial .sun-dial-text { font-size: 1.1rem; }
+.glare-dial-some { fill: var(--glare-some); opacity: 0.3; }
+.glare-dial-strong { fill: var(--glare-strong); opacity: 0.35; }
+.glare-dial-way { fill: none; stroke: var(--app-text); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.glare-day { position: relative; }
+.glare-day .glare-strip { width: 100%; margin-inline: 0; }
+.glare-day-now { position: absolute; top: -0.2rem; bottom: -0.2rem; width: 3px; margin-inline-start: -1px; background: var(--app-text); }
 /* Addresses used before, over what is under the field so nothing moves. */
 .glare-end { position: relative; }
 .glare-recent { position: absolute; top: 100%; inset-inline: 0; z-index: 20; max-height: 20rem; overflow-y: auto; background: var(--app-surface); }

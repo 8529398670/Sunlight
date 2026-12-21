@@ -27,6 +27,7 @@ from app.routes.helpers import Refused
 from app.routes.sun import FIRST_YEAR , LAST_YEAR
 
 ROUTES_MOST = 3
+STOPS_MOST = 10
 # Two ends closer than this are the same place.
 SAME_SPOT_METERS = 20.0
 LEVELS: dict[ int , Literal[ "none" , "some" , "strong" ] ] = { glare.NONE: "none" , glare.SOME: "some" , glare.STRONG: "strong" }
@@ -108,6 +109,7 @@ def search_addresses( request: Request , body: SearchAddresses ) -> SearchAddres
 class CheckGlare( RequestType ):
     start: Spot
     end: Spot
+    stops: Annotated[ list[ Spot ] , Meta( max_length=STOPS_MOST , description="Places to drive through on the way, in order. With any, there is usually one route. No time is spent at them." ) ] = []
     date: Annotated[ str , Meta( max_length=10 , description="The day you leave, as YYYY-MM-DD. Left out, today where the drive starts." ) ] = ""
     leave: Annotated[ ClockTime , Meta( description="When you leave, as HH:MM where the drive starts. Left out, now." ) ] = ""
     engine: EngineChoice = DEFAULT_ENGINE
@@ -157,6 +159,26 @@ class GlareLine( Reply ):
     points: Annotated[ list[ tuple[ float , float ] ] , Meta( description="Latitude and longitude, in the order driven." ) ]
 
 
+class GlareLeg( Reply ):
+    """Neighboring roads driven the same way. The sun is where it is closest
+    to straight ahead on this leg."""
+
+    roads: Annotated[ list[ str ] , Meta( description="The one or two roads that are most of it. Empty when the route service named none." ) ]
+    heading: Annotated[ float , Meta( description="The way you drive, in degrees clockwise from north." ) ]
+    begins: str
+    ends: str
+    seconds: int
+    meters: int
+    strong_seconds: int
+    some_seconds: int
+    sun_direction: float
+    sun_height: Annotated[ float , Meta( description="Degrees above the horizon. Below 0, the sun is down." ) ]
+    angle: Annotated[ float , Meta( description="Degrees between straight ahead and the sun." ) ]
+    day: Annotated[ list[ GlareWindow ] , Meta( description="As the route's day, for this leg alone: the times of leaving on the whole drive that put glare on it." ) ]
+    first_piece: Annotated[ int , Meta( description="Where it starts in line, and in each of day_levels, counting from 0." ) ]
+    pieces: Annotated[ int , Meta( description="How many of them it has." ) ]
+
+
 class GlareRoute( Reply ):
     seconds: int
     meters: int
@@ -164,6 +186,7 @@ class GlareRoute( Reply ):
     strong_seconds: int
     some_seconds: int
     stretches: list[ GlareStretch ]
+    legs: Annotated[ list[ GlareLeg ] , Meta( description="The drive cut where its direction changes, in order. Together they are the whole of it." ) ]
     leave_times: Annotated[ list[ GlareAtTime ] , Meta( description="The same route left up to 3 hours earlier or later, every 15 minutes." ) ]
     day: Annotated[ list[ GlareWindow ] , Meta( description="The times to avoid leaving on that whole day. Leaving at any other time has no glare, or under half a minute." ) ]
     day_levels: Annotated[ list[ str ] , Meta( description="Empty unless with_line. The same route left at every 5 minutes of the day, from 00:00: one digit for each piece of line, 0 none, 1 some, 2 strong." ) ]
@@ -214,7 +237,7 @@ def _candidates( request: Request , body: CheckGlare , leaving: datetime ) -> li
     if not mine.usable( body.engine ):
         raise Refused( 409 , mine.why_not( body.engine ) )
     engine = ENGINES[ body.engine ]
-    ends = [ ( body.start.lat , body.start.lon ) , ( body.end.lat , body.end.lon ) ]
+    ends = [ ( each.lat , each.lon ) for each in ( body.start , *body.stops , body.end ) ]
     # Traffic is only known for a departure still to come.
     ahead = leaving > datetime.now( timezone.utc ) + timedelta( minutes=1 )
     ask = Ask( depart=leaving.strftime( "%Y-%m-%dT%H:%M:%SZ" ) if ahead and engine.id == "google" else "" )
@@ -239,6 +262,28 @@ def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zo
     def local( after: float ) -> str:
         return ( leaving + timedelta( seconds=round( after ) ) ).astimezone( zone ).isoformat( timespec="seconds" )
 
+    def window( each: glare.Window ) -> GlareWindow:
+        return GlareWindow(
+            leave_from=clock( each.first ) , leave_to=clock( each.last ) , strong_from=clock( each.strong_first ) , strong_to=clock( each.strong_last ) ,
+            worst_at=clock( each.worst ) , strong_seconds=round( each.strong ) , some_seconds=round( each.some ) ,
+        )
+
+    def leg( each: glare.Leg ) -> GlareLeg:
+        last = each.first + each.count
+        mine , above = pieces[ each.first:last ] , suns[ each.first:last ]
+        closest = glare.leg_sun( above )
+        strongly , partly = glare.totals( mine , above )
+        begins , ends = mine[ 0 ].after , mine[ -1 ].after + mine[ -1 ].seconds
+        return GlareLeg(
+            roads=glare.roads_between( found.coords , found.times , found.seconds , found.roads , begins , ends ) ,
+            heading=round( each.heading , 1 ) , begins=local( begins ) , ends=local( ends ) , seconds=round( each.seconds ) ,
+            meters=round( sum( glare.meters( a , b ) for piece in mine for a , b in zip( piece.line , piece.line[ 1: ] ) ) ) ,
+            strong_seconds=strongly , some_seconds=partly ,
+            sun_direction=round( closest.direction , 1 ) , sun_height=round( closest.height , 1 ) , angle=round( closest.angle , 1 ) ,
+            day=[ window( spell ) for spell in glare.windows( mine , [ row[ each.first:last ] for row in rows ] ) ] ,
+            first_piece=each.first , pieces=each.count ,
+        )
+
     return GlareRoute(
         seconds=round( found.seconds ) ,
         meters=round( found.meters ) ,
@@ -256,13 +301,8 @@ def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zo
             GlareAtTime( leave_at=at.astimezone( zone ).isoformat( timespec="seconds" ) , strong_seconds=strongly , some_seconds=partly )
             for at , strongly , partly in glare.other_times( pieces , leaving )
         ] ,
-        day=[
-            GlareWindow(
-                leave_from=clock( each.first ) , leave_to=clock( each.last ) , strong_from=clock( each.strong_first ) , strong_to=clock( each.strong_last ) ,
-                worst_at=clock( each.worst ) , strong_seconds=round( each.strong ) , some_seconds=round( each.some ) ,
-            )
-            for each in glare.windows( pieces , rows )
-        ] ,
+        legs=[ leg( each ) for each in glare.legs( pieces ) ] ,
+        day=[ window( each ) for each in glare.windows( pieces , rows ) ] ,
         day_levels=rows if with_line else [] ,
         year=[ GlareOnDay( date=each.isoformat() , strong_seconds=strongly , some_seconds=partly ) for each , strongly , partly in glare.whole_year( pieces , day , minutes , zone ) ] ,
         line=[
@@ -275,15 +315,16 @@ def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zo
 @route(
     "POST /api/glare/check" , summary="Check a drive for sun glare" ,
     tag="Glare" , errors=( 409 , ) ,
-    description="Plans the drive and says when the sun will be in the driver's eyes on each way there, which times of the "
+    description="Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the "
     "day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and "
-    "clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service." ,
+    "clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service." ,
     mcp="glare_check" , read_only=True ,
 )
 def check_glare( request: Request , body: CheckGlare ) -> CheckGlareReply:
     if body.engine not in ENGINES:
         raise Refused( 400 , "unknown route service" )
-    if glare.meters( ( body.start.lat , body.start.lon ) , ( body.end.lat , body.end.lon ) ) < SAME_SPOT_METERS:
+    # A round trip is a drive once it has a stop somewhere else.
+    if all( glare.meters( ( body.start.lat , body.start.lon ) , ( each.lat , each.lon ) ) < SAME_SPOT_METERS for each in ( *body.stops , body.end ) ):
         raise Refused( 400 , "the start and the end are the same place" )
     name = _zone( body )
     zone = ZoneInfo( name )

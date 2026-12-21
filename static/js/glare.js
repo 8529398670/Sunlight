@@ -4,6 +4,12 @@
 const Glare = {
   // The two ends as chosen from a search: { name , lat , lon } or null.
   ends: { start: null , end: null },
+  // The stops between them, in the order driven: keys of ends too, each
+  // "stop-" and a number that is never used again.
+  stops: [],
+  stopsMade: 0,
+  // As many as the server takes (STOPS_MOST in app/routes/glare.py).
+  stopsMost: 10,
   answer: null,
   // Which of the answer's routes is on the screen.
   chosen: 0,
@@ -22,27 +28,10 @@ const Glare = {
   globe: null,
 
   init() {
-    [ "start" , "end" ].forEach( ( side ) => {
-      const input = Dom.get( "glare-" + side );
-      input.addEventListener( "input" , () => {
-        this.ends[ side ] = null;
-        Dom.clear( Dom.get( "glare-" + side + "-results" ) );
-        this.offer( side );
-        this.paintSaved();
-      } );
-      // A press too: the list may have been closed with the field still focused.
-      [ "focus" , "click" ].forEach( ( kind ) => input.addEventListener( kind , () => this.offer( side ) ) );
-      const group = input.closest( ".glare-end" );
-      group.addEventListener( "focusout" , ( event ) => { if ( !group.contains( event.relatedTarget ) ) this.hideRecent( side ); } );
-      group.addEventListener( "keydown" , ( event ) => this.moveInRecent( side , event ) );
-      // Pressing the list keeps the field's focus, or it would close first.
-      Dom.get( "glare-" + side + "-recent" ).addEventListener( "mousedown" , ( event ) => event.preventDefault() );
-      input.addEventListener( "keydown" , ( event ) => {
-        if ( event.key !== "Enter" || this.ends[ side ] ) return;
-        event.preventDefault();
-        Dom.press( Dom.get( "glare-" + side + "-search" ) , () => this.search( side ) );
-      } );
-      Dom.onPress( Dom.get( "glare-" + side + "-search" ) , () => this.search( side ) );
+    [ "start" , "end" ].forEach( ( side ) => this.wire( side ) );
+    Dom.onPress( Dom.get( "glare-add-stop" ) , () => {
+      const side = this.addStop( null );
+      Dom.get( "glare-" + side ).focus();
     } );
     Dom.onPress( Dom.get( "glare-swap" ) , () => this.swap() );
     Dom.onPress( Dom.get( "glare-here" ) , () => this.useHere() );
@@ -65,6 +54,127 @@ const Glare = {
     Dom.get( "glare-date" ).value = now.day;
     this.setTime( now.minutes );
     return Promise.all( [ this.loadDrives() , this.loadRecent() ] );
+  },
+
+  // The field of one end or stop, its search button and its lists.
+  wire( side ) {
+    const input = Dom.get( "glare-" + side );
+    input.addEventListener( "input" , () => {
+      this.ends[ side ] = null;
+      Dom.clear( Dom.get( "glare-" + side + "-results" ) );
+      this.offer( side );
+      this.paintSaved();
+    } );
+    // A press too: the list may have been closed with the field still focused.
+    [ "focus" , "click" ].forEach( ( kind ) => input.addEventListener( kind , () => this.offer( side ) ) );
+    const group = input.closest( ".glare-end" );
+    group.addEventListener( "focusout" , ( event ) => { if ( !group.contains( event.relatedTarget ) ) this.hideRecent( side ); } );
+    group.addEventListener( "keydown" , ( event ) => this.moveInRecent( side , event ) );
+    // Pressing the list keeps the field's focus, or it would close first.
+    Dom.get( "glare-" + side + "-recent" ).addEventListener( "mousedown" , ( event ) => event.preventDefault() );
+    input.addEventListener( "keydown" , ( event ) => {
+      if ( event.key !== "Enter" || this.ends[ side ] ) return;
+      event.preventDefault();
+      Dom.press( Dom.get( "glare-" + side + "-search" ) , () => this.search( side ) )( event );
+    } );
+    Dom.onPress( Dom.get( "glare-" + side + "-search" ) , () => this.search( side ) );
+  },
+
+  // Every place of the drive, in the order driven.
+  sides() {
+    return [ "start" , ...this.stops , "end" ];
+  },
+
+  // The places still to be chosen. An empty stop is no stop.
+  missing() {
+    return this.sides().filter( ( side ) => !this.ends[ side ] && ( !this.stops.includes( side ) || Dom.get( "glare-" + side ).value.trim() !== "" ) );
+  },
+
+  chosenStops() {
+    return this.stops.map( ( side ) => this.ends[ side ] ).filter( Boolean );
+  },
+
+  // One more stop, after the others: a row of its own, with ids like an end's
+  // so the same code serves both. Answers its side.
+  addStop( spot ) {
+    this.stopsMade += 1;
+    const side = "stop-" + this.stopsMade;
+    const id = "glare-" + side;
+    const icon = ( name , look , work ) => {
+      const button = Dom.el( "button" , { class: "btn btn-sm " + look , attrs: { type: "button" , "data-stop-action": name } , children: [ Dom.el( "i" , { class: "bi bi-" + { earlier: "arrow-up" , later: "arrow-down" , remove: "x-lg" }[ name ] , attrs: { "aria-hidden": "true" } } ) ] } );
+      Dom.onPress( button , work );
+      return button;
+    };
+    Dom.get( "glare-stops" ).append( Dom.el( "div" , { class: "mb-3" , attrs: { id: id + "-row" } , children: [
+      // Beside the label, or a phone has no room left for the address.
+      Dom.el( "div" , { class: "d-flex align-items-center justify-content-between mb-2" , children: [
+        Dom.el( "label" , { class: "form-label mb-0" , attrs: { for: id } } ),
+        Dom.el( "div" , { class: "d-flex gap-1" , children: [
+          icon( "earlier" , "btn-outline-secondary" , () => this.moveStop( side , -1 ) ),
+          icon( "later" , "btn-outline-secondary" , () => this.moveStop( side , 1 ) ),
+          icon( "remove" , "btn-outline-danger" , () => this.removeStop( side ) ),
+        ] } ),
+      ] } ),
+      Dom.el( "div" , { class: "input-group glare-end" , children: [
+        Dom.el( "input" , { class: "form-control" , attrs: { id , type: "text" , maxlength: "200" , autocomplete: "off" , "data-no-track": "" , placeholder: I18n.get( "glare.placeholder" ) } } ),
+        Dom.el( "button" , { class: "btn btn-outline-secondary" , text: I18n.get( "glare.search" ) , attrs: { id: id + "-search" , type: "button" , "data-stop-action": "search" } } ),
+        Dom.el( "div" , { class: "glare-recent list-group shadow" , attrs: { id: id + "-recent" , role: "group" , "aria-label": I18n.get( "glare.recent" ) , hidden: "" } } ),
+      ] } ),
+      Dom.el( "div" , { class: "mt-2" , attrs: { id: id + "-results" , "aria-live": "polite" } } ),
+    ] } ) );
+    this.stops.push( side );
+    this.ends[ side ] = null;
+    this.wire( side );
+    this.paintStops();
+    if ( spot ) this.setEnd( side , spot );
+    return side;
+  },
+
+  dropStop( side ) {
+    this.stops = this.stops.filter( ( each ) => each !== side );
+    delete this.ends[ side ];
+    Dom.get( "glare-" + side + "-row" ).remove();
+  },
+
+  removeStop( side ) {
+    const counted = Boolean( this.ends[ side ] || this.answer );
+    this.dropStop( side );
+    this.paintStops();
+    this.paintSaved();
+    Dom.get( "glare-add-stop" ).focus( { preventScroll: true } );
+    return counted ? this.again() : null;
+  },
+
+  moveStop( side , step ) {
+    const from = this.stops.indexOf( side );
+    const to = from + step;
+    if ( to < 0 || to >= this.stops.length ) return null;
+    this.stops.splice( from , 1 );
+    this.stops.splice( to , 0 , side );
+    this.paintStops();
+    this.paintSaved();
+    return this.again();
+  },
+
+  // The rows in the order of the stops, each numbered by it.
+  paintStops() {
+    const holder = Dom.get( "glare-stops" );
+    const rows = this.stops.map( ( side ) => Dom.get( "glare-" + side + "-row" ) );
+    // Only what is out of place moves, or a button would lose its focus.
+    const focused = document.activeElement;
+    if ( rows.some( ( row , index ) => holder.children[ index ] !== row ) ) holder.append( ...rows );
+    if ( holder.contains( focused ) ) focused.focus( { preventScroll: true } );
+    rows.forEach( ( row , index ) => {
+      const words = ( key ) => I18n.get( "glare.stop_" + key ).replace( "{number}" , index + 1 );
+      Dom.text( row.querySelector( "label" ) , words( "label" ) );
+      row.querySelectorAll( "[data-stop-action]" ).forEach( ( button ) => {
+        const action = button.getAttribute( "data-stop-action" );
+        button.setAttribute( "aria-label" , words( action ) );
+        if ( action !== "search" ) button.title = words( action );
+        if ( action === "earlier" || action === "later" ) Dom.show( button , rows.length > 1 );
+      } );
+    } );
+    Dom.show( Dom.get( "glare-add-stop" ) , this.stops.length < this.stopsMost );
   },
 
   minutesOf( clock ) {
@@ -114,9 +224,11 @@ const Glare = {
   // The saved drive the form shows, or undefined.
   savedAs() {
     const { start , end } = this.ends;
-    if ( !start || !end ) return undefined;
+    if ( this.missing().length ) return undefined;
+    const stops = this.chosenStops();
     const same = ( a , b ) => Math.abs( a.lat - b.lat ) < 0.00002 && Math.abs( a.lon - b.lon ) < 0.00002;
-    const matches = this.drives.filter( ( drive ) => same( drive.start , start ) && same( drive.end , end ) );
+    const matches = this.drives.filter( ( drive ) => same( drive.start , start ) && same( drive.end , end )
+      && drive.stops.length === stops.length && drive.stops.every( ( stop , index ) => same( stop , stops[ index ] ) ) );
     return matches.find( ( drive ) => drive.leave === Dom.get( "glare-time" ).value ) || matches.find( ( drive ) => drive.id === this.openId ) || matches[ 0 ];
   },
 
@@ -129,7 +241,7 @@ const Glare = {
     button.disabled = saved;
     Dom.text( button.querySelector( "span" ) , I18n.get( saved ? "glare.saved" : "glare.save" ) );
     if ( drive ) this.openId = drive.id;
-    if ( drive || ( this.ends.start && this.ends.end ) ) Nav.setItem( "glare" , drive ? drive.id : "" );
+    if ( drive || !this.missing().length ) Nav.setItem( "glare" , drive ? drive.id : "" );
   },
 
   showProblem( words ) {
@@ -212,7 +324,7 @@ const Glare = {
       // Not worth a message: the drive works without it.
       Api.saveAddress( spot ).then( () => this.loadRecent() ).catch( () => {} );
     }
-    if ( !this.ends.start || !this.ends.end ) return null;
+    if ( this.missing().length ) return null;
     const saving = this.wanted === "save";
     this.wanted = "check";
     const checking = this.check();
@@ -234,8 +346,7 @@ const Glare = {
   useHere() {
     const place = Places.current;
     this.setEnd( "start" , { name: Places.label( place ) , lat: place.lat , lon: place.lon } );
-    if ( this.ends.end ) return this.check();
-    return null;
+    return this.again();
   },
 
   setEnd( side , spot ) {
@@ -296,16 +407,19 @@ const Glare = {
     this.setEnd( "end" , start );
     if ( !end ) Dom.get( "glare-start" ).value = typed[ 1 ];
     if ( !start ) Dom.get( "glare-end" ).value = typed[ 0 ];
+    this.stops.reverse();
+    this.paintStops();
+    this.paintSaved();
     return this.again();
   },
 
   // After a change that keeps a finished answer on the screen up to date.
   again() {
-    return this.ends.start && this.ends.end && Dom.get( "glare-date" ).value ? this.check() : null;
+    return !this.missing().length && Dom.get( "glare-date" ).value ? this.check() : null;
   },
 
   async check() {
-    const missing = [ "start" , "end" ].filter( ( side ) => !this.ends[ side ] );
+    const missing = this.missing();
     if ( missing.length ) {
       await Promise.all( missing.map( ( side ) => this.search( side ) ) );
       return;
@@ -316,12 +430,13 @@ const Glare = {
     // The answer takes the place of a preview not drawn yet.
     window.cancelAnimationFrame( this.previewing );
     this.previewing = 0;
-    const spot = ( side ) => ( { lat: this.ends[ side ].lat , lon: this.ends[ side ].lon } );
+    const spot = ( { lat , lon } ) => ( { lat , lon } );
+    const stops = this.chosenStops();
     const holder = Dom.get( "glare-answer" );
     holder.setAttribute( "aria-busy" , "true" );
     try {
       const answer = await Api.checkGlare( {
-        start: spot( "start" ), end: spot( "end" ), date: Dom.get( "glare-date" ).value, leave: Dom.get( "glare-time" ).value,
+        start: spot( this.ends.start ), end: spot( this.ends.end ), stops: stops.map( spot ), date: Dom.get( "glare-date" ).value, leave: Dom.get( "glare-time" ).value,
         engine: Dom.get( "glare-engine" ).value || "osrm", with_line: true,
       } );
       if ( asked !== this.asked ) return;
@@ -329,6 +444,8 @@ const Glare = {
       const same = this.answer && this.answer.routes.length === answer.routes.length && this.answer.engine === answer.engine
         && this.answer.routes.every( ( route , index ) => route.meters === answer.routes[ index ].meters );
       this.answer = answer;
+      // Those of this answer, for the map.
+      this.answer.stops = stops;
       if ( !same ) this.chosen = 0;
       this.fitted = this.fitted && same;
       this.paint();
@@ -391,6 +508,7 @@ const Glare = {
         line: route.line.map( ( piece , index ) => ( { level: names[ levels[ index ] ] , points: piece.points } ) ),
       };
       this.paintSummary( this.shown );
+      this.markLegs( route );
       this.markTime();
       this.paintMap();
     } );
@@ -410,6 +528,7 @@ const Glare = {
     this.paintSummary( this.shown );
     this.paintStrip( route );
     this.paintRoutes();
+    this.paintLegs( route );
     this.paintStretches( route );
     this.paintTimes( route );
     this.paintYear( route );
@@ -439,18 +558,23 @@ const Glare = {
   paintStrip( route ) {
     const canvas = Dom.get( "glare-strip" );
     Dom.show( canvas , Boolean( route ) );
-    if ( !route ) return;
+    if ( route ) this.drawDay( canvas , route.day_levels , route );
+  },
+
+  // rows are day_levels, or a leg's part of them; drive has the seconds they
+  // stand for.
+  drawDay( canvas , rows , drive ) {
     const pen = canvas.getContext( "2d" );
     const style = window.getComputedStyle( document.documentElement );
     const color = ( name ) => style.getPropertyValue( "--glare-" + name ).trim();
-    canvas.width = route.day_levels.length;
-    route.day_levels.forEach( ( levels , index ) => {
-      const { strong_seconds: strong , some_seconds: some } = this.countLevels( route , levels );
+    canvas.width = rows.length;
+    rows.forEach( ( levels , index ) => {
+      const { strong_seconds: strong , some_seconds: some } = this.countLevels( drive , levels );
       pen.globalAlpha = 0.25;
       pen.fillStyle = color( "none" );
       pen.fillRect( index , 0 , 1 , 1 );
       if ( strong + some < 1 ) return;
-      pen.globalAlpha = Math.min( 1 , 0.45 + ( strong + some ) / route.seconds );
+      pen.globalAlpha = Math.min( 1 , 0.45 + ( strong + some ) / drive.seconds );
       pen.fillStyle = color( "some" );
       pen.fillRect( index , 0 , 1 , 1 );
       if ( !strong ) return;
@@ -489,6 +613,93 @@ const Glare = {
         } },
       } ) ] } );
     } ) );
+  },
+
+  // A card for every leg of the drive. What depends on the time of leaving is
+  // filled in by markLegs, which the slider calls too.
+  paintLegs( route ) {
+    this.legCards = route.legs.map( ( leg , index ) => {
+      const way = SunMath.compass( leg.heading , "glare.way_" );
+      const part = ( look ) => Dom.el( "div" , { class: look } );
+      const card = { leg , dial: part( "glare-dial" ) , times: part( "small text-body-secondary" ) , amount: part( "fw-semibold" ) , now: part( "glare-day-now" ) };
+      const name = I18n.get( "glare.leg_name" ).replace( "{number}" , index + 1 ).replace( "{direction}" , way );
+      card.name = name;
+      card.title = Dom.el( "h4" , { class: "h6 mb-1" } );
+      const rows = route.day_levels.map( ( levels ) => this.legLevels( leg , levels ) );
+      const strip = Dom.el( "canvas" , { class: "glare-strip" , attrs: { width: "288" , height: "1" , "aria-hidden": "true" } } );
+      this.drawDay( strip , rows , leg );
+      const cost = ( each ) => each.strong_seconds * 2 + each.some_seconds;
+      const worst = leg.day.reduce( ( kept , each ) => ( !kept || cost( each ) > cost( kept ) ? each : kept ) , null );
+      const [ first , second ] = leg.roads;
+      const roads = second ? I18n.get( "glare.leg_roads" ).replace( "{first}" , () => first ).replace( "{second}" , () => second ) : first;
+      card.box = Dom.el( "div" , { class: "glare-leg" , children: [
+        Dom.el( "div" , { class: "d-flex gap-3" , children: [
+          card.dial,
+          Dom.el( "div" , { class: "glare-leg-text" , children: [
+            card.title,
+            ...( roads ? [ Dom.el( "div" , { text: roads } ) ] : [] ),
+            card.times,
+            card.amount,
+          ] } ),
+        ] } ),
+        Dom.el( "div" , { class: "glare-day mt-3" , children: [ strip , card.now ] } ),
+        Dom.el( "div" , { class: "small mt-2" , text: worst
+          ? I18n.get( "glare.leg_worst" ).replace( "{time}" , this.time( worst.worst_at ) ).replace( "{amount}" , this.amounts( worst ) )
+          : I18n.get( rows.some( ( levels ) => /[12]/.test( levels ) ) ? "glare.leg_glimpse" : "glare.leg_never" ) } ),
+      ] } );
+      return card;
+    } );
+    Dom.swap( Dom.get( "glare-legs" ) , ...this.legCards.map( ( card ) => Dom.el( "li" , { class: "col" , children: [ card.box ] } ) ) );
+    this.markLegs( route );
+  },
+
+  legLevels( leg , levels ) {
+    return levels.slice( leg.first_piece , leg.first_piece + leg.pieces );
+  },
+
+  // The legs at the time on the screen: the sun as it is halfway along each.
+  markLegs( route ) {
+    const digits = { none: "0" , some: "1" , strong: "2" };
+    const levels = this.shown.line.map( ( piece ) => digits[ piece.level ] ).join( "" );
+    const each = route.seconds / ( levels.length || 1 );
+    const counts = this.legCards.map( ( { leg } ) => this.countLevels( leg , this.legLevels( leg , levels ) ) );
+    const costs = counts.map( ( mine ) => mine.strong_seconds * 2 + mine.some_seconds );
+    const most = Math.max( ...costs );
+    this.legCards.forEach( ( { leg , box , title , name , dial , times , amount , now } , index ) => {
+      const mine = counts[ index ];
+      Dom.text( title , name + ( most > 0 && costs.length > 1 && index === costs.indexOf( most ) ? " · " + I18n.get( "glare.leg_most" ) : "" ) );
+      const begins = leg.first_piece * each;
+      const clock = ( after ) => ClockRules.minutesText( Math.floor( this.shown.leaves + after / 60 ) % 1440 );
+      const [ lat , lon ] = this.shown.line[ leg.first_piece + Math.floor( leg.pieces / 2 ) ].points[ 0 ];
+      const sun = SunMath.position( { lat , lon } , this.shown.at + ( begins + leg.seconds / 2 ) * 1000 );
+      const up = sun.height > SunMath.horizon;
+      box.setAttribute( "data-level" , mine.strong_seconds ? "strong" : mine.some_seconds ? "some" : "none" );
+      Dom.text( times , clock( begins ) + " – " + clock( begins + leg.seconds ) + ", " + this.distance( leg.meters ) );
+      Dom.text( amount , up || mine.strong_seconds || mine.some_seconds ? this.amounts( mine ) : I18n.get( "glare.leg_down" ) );
+      now.style.left = ( this.shown.leaves / 14.4 ) + "%";
+      Dom.swap( dial , this.dial( leg.heading , sun , up ) );
+    } );
+  },
+
+  // Seen from above, north up: the arrow is the way driven, with the angles
+  // that count as glare shaded, and the sun is on the rim when it is low.
+  dial( heading , sun , up ) {
+    const { svg } = SunMath;
+    const spot = ( direction , reach ) => [ reach * Math.sin( direction * Math.PI / 180 ) , -reach * Math.cos( direction * Math.PI / 180 ) ];
+    const at = ( direction , reach ) => spot( direction , reach ).map( ( value ) => value.toFixed( 1 ) ).join( " " );
+    const wedge = ( name , degrees ) => svg( "path" , { class: "glare-dial-" + name , d: "M0 0L" + at( heading - degrees , 90 ) + "A90 90 0 0 1 " + at( heading + degrees , 90 ) + "Z" } );
+    const parts = [ svg( "circle" , { class: "sun-dial" , r: 90 } ) , wedge( "some" , 30 ) , wedge( "strong" , 15 ) ];
+    [ "n" , "e" , "s" , "w" ].forEach( ( name , index ) => {
+      const [ x , y ] = spot( index * 90 , 104 );
+      parts.push( svg( "text" , { class: "sun-dial-text" , x , y } , [ I18n.get( "sun.compass_" + name ) ] ) );
+    } );
+    parts.push( svg( "path" , { class: "glare-dial-way" , d: "M" + at( heading + 180 , 45 ) + "L" + at( heading , 55 ) + "M" + at( heading - 25 , 32 ) + "L" + at( heading , 55 ) + "L" + at( heading + 25 , 32 ) } ) );
+    if ( up ) {
+      const [ x , y ] = spot( sun.direction , 90 - Math.max( 0 , sun.height ) );
+      parts.push( svg( "circle" , { class: "sun-disc" , cx: x , cy: y , r: 12 } ) );
+    }
+    return svg( "svg" , { viewBox: "-116 -116 232 232" , role: "img" , "aria-label": I18n.get( up ? "glare.leg_dial" : "glare.leg_dial_down" )
+      .replace( "{direction}" , SunMath.compass( heading , "glare.way_" ) ).replace( "{sun}" , SunMath.compass( sun.direction , "glare.way_" ) ) } , parts );
   },
 
   paintStretches( route ) {
@@ -616,7 +827,7 @@ const Glare = {
     if ( !this.opening ) this.opening = Globe.create( "glare" );
     this.globe = await this.opening;
     if ( !this.globe || !this.answer ) return;
-    this.globe.setRoute( this.shown.line , this.fitted );
+    this.globe.setRoute( this.shown.line , this.fitted , this.answer.stops );
     this.globe.setTime( this.shown.at );
     this.fitted = true;
   },
@@ -629,7 +840,8 @@ const Glare = {
       children: [
         Dom.el( "div" , { class: "glare-drive-text" , children: [
           Dom.el( "a" , { class: "fw-semibold" , text: drive.name , attrs: { href: "/glare/" + drive.id } } ),
-          Dom.el( "div" , { class: "small text-body-secondary" , text: I18n.get( "glare.drive_line" )
+          Dom.el( "div" , { class: "small text-body-secondary" , text: I18n.get( drive.stops.length ? "glare.drive_line_stops" : "glare.drive_line" )
+            .replace( "{stops}" , () => drive.stops.map( ( stop ) => stop.name.split( "," )[ 0 ] ).join( ", " ) )
             .replace( "{start}" , () => drive.start.name ).replace( "{end}" , () => drive.end.name )
             .replace( "{time}" , ClockRules.minutesText( Number( drive.leave.slice( 0 , 2 ) ) * 60 + Number( drive.leave.slice( 3 ) ) ) ) } ),
         ] } ),
@@ -660,6 +872,9 @@ const Glare = {
     // The time first: with the two ends it says which saved drive this is.
     this.setTime( this.minutesOf( drive.leave ) );
     this.ends.start = null;
+    this.stops.slice().forEach( ( side ) => this.dropStop( side ) );
+    drive.stops.forEach( ( stop ) => this.addStop( stop ) );
+    this.paintStops();
     this.setEnd( "end" , drive.end );
     this.setEnd( "start" , drive.start );
     this.setEngine( drive.engine );
@@ -668,7 +883,7 @@ const Glare = {
   },
 
   async save() {
-    const missing = [ "start" , "end" ].filter( ( side ) => !this.ends[ side ] );
+    const missing = this.missing();
     if ( missing.length ) {
       // Choosing the address then carries on with the save (choose).
       this.wanted = "save";
@@ -678,7 +893,7 @@ const Glare = {
     }
     this.wanted = "check";
     const short = ( spot ) => spot.name.split( "," )[ 0 ];
-    const drive = { start: this.ends.start , end: this.ends.end , leave: Dom.get( "glare-time" ).value , engine: Dom.get( "glare-engine" ).value || "osrm" };
+    const drive = { start: this.ends.start , end: this.ends.end , stops: this.chosenStops() , leave: Dom.get( "glare-time" ).value , engine: Dom.get( "glare-engine" ).value || "osrm" };
     await Dom.form( {
       title: I18n.get( "glare.save_title" ),
       fields: [ { name: "name" , label: I18n.get( "glare.name_label" ) , value: I18n.get( "glare.default_name" ).replace( "{start}" , () => short( drive.start ) ).replace( "{end}" , () => short( drive.end ) ).slice( 0 , 80 ) , placeholder: I18n.get( "glare.name_example" ) , required: true , maxLength: 80 } ],

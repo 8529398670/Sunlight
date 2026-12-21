@@ -77,6 +77,9 @@ class Candidate:
     # Seconds from the start at each coordinate (as many as coords, the first
     # 0, the last the drive time), or None when the engine gives only a total.
     times: list[ float ] | None = None
+    # The road between each coordinate and the next (one fewer than coords),
+    # "" where it has no name, or None when the engine does not say.
+    roads: list[ str ] | None = None
 
 
 @dataclass( frozen=True )

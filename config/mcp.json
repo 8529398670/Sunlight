@@ -2460,7 +2460,7 @@
         "readOnlyHint": true,
         "title": "List your drives"
       },
-      "description": "The drives you saved, by name, a page at a time. Pass a drive's start, end, leave and engine to glare_check.",
+      "description": "The drives you saved, by name, a page at a time. Pass a drive's start, end, stops, leave and engine to glare_check; its places take lat and lon only.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2666,6 +2666,36 @@
               "name"
             ],
             "type": "object"
+          },
+          "stops": {
+            "description": "Driven through in this order.",
+            "items": {
+              "properties": {
+                "lat": {
+                  "maximum": 90,
+                  "minimum": -90,
+                  "type": "number"
+                },
+                "lon": {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                },
+                "name": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "lat",
+                "lon",
+                "name"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10,
+            "type": "array"
           }
         },
         "required": [
@@ -3036,7 +3066,7 @@
         "readOnlyHint": true,
         "title": "Check a drive for sun glare"
       },
-      "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.",
+      "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3093,6 +3123,30 @@
               "lon"
             ],
             "type": "object"
+          },
+          "stops": {
+            "description": "Places to drive through on the way, in order. With any, there is usually one route. No time is spent at them.",
+            "items": {
+              "properties": {
+                "lat": {
+                  "maximum": 90,
+                  "minimum": -90,
+                  "type": "number"
+                },
+                "lon": {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "lat",
+                "lon"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10,
+            "type": "array"
           },
           "timezone": {
             "description": "The start's time zone, such as America/New_York. Left out, it is looked up.",
