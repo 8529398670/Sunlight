@@ -6,7 +6,7 @@ Daylight, clock changes and the sun, for any place.
 |---|---|
 | Today | First light, sunrise, solar noon, sunset, last light and day length for any date, and a week with Willy Weather's times beside the calculated ones |
 | Clock changes | The same sun on three clocks: as it is, summer clock all year, winter clock all year |
-| Sun and shade | The sunniest and least sunny parts of the Earth over a year or on one day, a day or a year played on the globe, two places compared, and where the sun stands over a place: its path, direction, height and the shadows it makes |
+| Sun and shade | The sunniest and least sunny parts of the Earth over a year or on one day, a day or a year played on the globe, the sun, moon and angle of the sunlight around it to show why, two places compared, and where the sun stands over a place: its path, direction, height and the shadows it makes |
 | Glare | When the sun will be in your eyes on a drive: where along the route and on which leg, which route has less, with stops you add, and a summary of the worst times to leave that day and that year, there and back, for the whole route and for each leg |
 | Solar system | The planets on any day, and how the Earth leans |
 
@@ -80,6 +80,6 @@ Built from the python-webserver template. What is this app's own:
 - `app/models/key_import.py`, `scripts/backroad_keys.py`: copy the keys from
   Backroad Route Finder (`manage import-provider-keys`; the script says how)
 - `static/js/`: `places`, `today`, `clocks`, `shade`, `compare`, `glare`, `providers`,
-  `solar_system`, `globe`, `sun_math`, `clock_rules`
+  `solar_system`, `globe`, `sky`, `sun_math`, `clock_rules`
 
 What comes next is in [TODO.md](TODO.md).

@@ -84,9 +84,18 @@ class GlobeView {
     new ResizeObserver( () => {
       // The whole Earth still fits when its frame changes, unless someone
       // moved it since.
-      if ( this.fitted && Math.abs( this.widget.camera.positionCartographic.height - this.fitted ) < 1000 ) this.goToWhole();
+      if ( this.side ) this.goToSide();
+      else if ( this.fitted && Math.abs( this.widget.camera.positionCartographic.height - this.fitted ) < 1000 ) this.goToWhole();
       else this.draw();
     } ).observe( holder );
+    // Turning or zooming by hand ends the view from the side; a click does not.
+    let pressed = null;
+    const canvas = this.widget.canvas;
+    canvas.addEventListener( "pointerdown" , ( event ) => { pressed = [ event.clientX , event.clientY ]; } );
+    canvas.addEventListener( "pointermove" , ( event ) => {
+      if ( event.buttons && pressed && Math.hypot( event.clientX - pressed[ 0 ] , event.clientY - pressed[ 1 ] ) > 4 ) this.side = false;
+    } );
+    canvas.addEventListener( "wheel" , () => { this.side = false; } , { passive: true } );
   }
 
   draw() {
@@ -134,8 +143,10 @@ class GlobeView {
   }
 
   setTime( at ) {
-    this.widget.clock.currentTime = Cesium.JulianDate.fromDate( new Date( at ) );
-    this.draw();
+    this.at = new Date( at );
+    this.widget.clock.currentTime = Cesium.JulianDate.fromDate( this.at );
+    if ( this.side ) this.goToSide();
+    else this.draw();
   }
 
   setPlace( place ) {
@@ -238,7 +249,32 @@ class GlobeView {
     this.fitted = height;
   }
 
+  // From beside the Earth, a little toward its day, with the sun out to the
+  // right (sky.js draws it) and level, so the Earth's axis shows its lean. The
+  // camera stays with the sun while the time changes.
+  goToSide() {
+    const { along , up } = GlobeSky.noonPlane( SunMath.above( "Sun" , this.at ) );
+    const radius = Cesium.Ellipsoid.WGS84.maximumRadius;
+    const { clientWidth , clientHeight } = this.widget.canvas;
+    const long = Math.max( clientWidth , clientHeight ) || 1;
+    const half = Math.tan( this.scene.camera.frustum.fov / 2 );
+    // Room for a full moon, the Earth and the sun across, and the Earth's axis up and down.
+    const far = radius * Math.max( 2.4 / ( half * clientWidth / long || 1 ) , 1.5 / ( half * clientHeight / long || 1 ) );
+    const { Cartesian3 } = Cesium;
+    const step = ( vector , size ) => Cartesian3.multiplyByScalar( vector , size , new Cartesian3() );
+    const add = ( one , two ) => Cartesian3.add( one , two , new Cartesian3() );
+    const ahead = Cartesian3.cross( up , along , new Cartesian3() );
+    const aim = Cesium.Math.toRadians( 13 );
+    const direction = add( step( ahead , Math.cos( aim ) ) , step( along , -Math.sin( aim ) ) );
+    this.side = true;
+    this.fitted = null;
+    this.widget.camera.cancelFlight();
+    this.widget.camera.setView( { destination: add( step( along , 0.5 * radius ) , step( direction , -far ) ) , orientation: { direction , up } } );
+    this.draw();
+  }
+
   goTo( height ) {
+    this.side = false;
     this.fitted = null;
     if ( !this.place ) return;
     Dom.movedOnPurpose();

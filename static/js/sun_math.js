@@ -65,18 +65,36 @@ const SunMath = {
     return height > this.horizon ? "day" : height > this.twilight ? "twilight" : "night";
   },
 
-  // The latitude the sun is straight above, north positive, and how far away
-  // it is in astronomical units.
+  // Where on the Earth a body ("Sun" or "Moon") is straight above, north and
+  // east positive, and how far away it is in astronomical units.
+  above( body , at ) {
+    const seen = Astronomy.EquatorFromVector( Astronomy.RotateVector( Astronomy.Rotation_EQJ_EQD( at ) , Astronomy.GeoVector( Astronomy.Body[ body ] , at , true ) ) );
+    const east = ( seen.ra - Astronomy.SiderealTime( at ) ) * 15;
+    return { latitude: seen.dec , longitude: ( ( east + 180 ) % 360 + 360 ) % 360 - 180 , distance: seen.dist };
+  },
+
   overhead( at ) {
-    const sun = Astronomy.EquatorFromVector( Astronomy.RotateVector( Astronomy.Rotation_EQJ_EQD( at ) , Astronomy.GeoVector( Astronomy.Body.Sun , at , true ) ) );
-    return { latitude: sun.dec , distance: sun.dist };
+    return this.above( "Sun" , at );
+  },
+
+  // The moon's phase, 0 to 7 from new by way of full (4), and how much of the
+  // side we see is lit, 0 to 1.
+  moon( at ) {
+    const phase = Astronomy.MoonPhase( at );
+    return { phase: Math.round( phase / 45 ) % 8 , lit: ( 1 - Math.cos( phase * Math.PI / 180 ) ) / 2 };
+  },
+
+  // Half the time the sun is up on a day, as an angle the Earth turns, for a
+  // latitude and the latitude the sun is straight above, in degrees.
+  halfDay( latitude , tilt ) {
+    return Math.acos( Math.max( -1 , Math.min( 1 , -Math.tan( latitude * Math.PI / 180 ) * Math.tan( tilt * Math.PI / 180 ) ) ) );
   },
 
   // A day's sunlight at the top of the air, for a latitude and the latitude
   // the sun is straight above, as a share of full sun day and night.
   share( latitude , tilt ) {
     const [ place , lean ] = [ latitude * Math.PI / 180 , tilt * Math.PI / 180 ];
-    const half = Math.acos( Math.max( -1 , Math.min( 1 , -Math.tan( place ) * Math.tan( lean ) ) ) );
+    const half = this.halfDay( latitude , tilt );
     return ( half * Math.sin( place ) * Math.sin( lean ) + Math.cos( place ) * Math.cos( lean ) * Math.sin( half ) ) / Math.PI;
   },
 

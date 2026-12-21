@@ -68,10 +68,10 @@
         <nav id="sidebar-nav" class="nav nav-pills flex-column w-100 gap-1" data-i18n-attr="aria-label:nav.sidebar_label">
           <!-- The sun screens: what this app is for, so they come first. -->
           <a class="nav-link" href="/today" data-nav="today"><i class="bi bi-sunrise" aria-hidden="true"></i><span data-i18n="nav.today"></span></a>
+          <a class="nav-link" href="/solar-system" data-nav="solar-system"><i class="bi bi-globe-americas" aria-hidden="true"></i><span data-i18n="nav.solar_system"></span></a>
           <a class="nav-link" href="/clocks" data-nav="clocks"><i class="bi bi-clock" aria-hidden="true"></i><span data-i18n="nav.clocks"></span></a>
           <a class="nav-link" href="/shade" data-nav="shade"><i class="bi bi-brightness-high" aria-hidden="true"></i><span data-i18n="nav.shade"></span></a>
           <a class="nav-link" href="/glare" data-nav="glare"><i class="bi bi-car-front" aria-hidden="true"></i><span data-i18n="nav.glare"></span></a>
-          <a class="nav-link" href="/solar-system" data-nav="solar-system"><i class="bi bi-globe-americas" aria-hidden="true"></i><span data-i18n="nav.solar_system"></span></a>
           <!-- Account: its second line names who is signed in (App.labelAccount). -->
           <a class="nav-link" href="/account" data-nav="account"><i class="bi bi-person-circle" aria-hidden="true"></i><span class="nav-link-text"><span data-i18n="nav.account"></span><span id="sidebar-user" class="nav-link-sub"></span></span></a>
           <a class="nav-link" href="/appearance" data-nav="appearance" data-write><i class="bi bi-palette" aria-hidden="true"></i><span data-i18n="nav.appearance"></span></a>
@@ -566,6 +566,11 @@
                     <div class="btn-group btn-group-sm">
                       <button id="shade-far" type="button" class="btn btn-outline-secondary" data-i18n="globe.far"></button>
                       <button id="shade-near" type="button" class="btn btn-outline-secondary" data-i18n="globe.near"></button>
+                      <button id="shade-side" type="button" class="btn btn-outline-secondary" data-i18n="sky.side" data-i18n-attr="title:sky.side_title"></button>
+                    </div>
+                    <div class="form-check form-switch mb-0">
+                      <input id="shade-sky" class="form-check-input" type="checkbox" role="switch" checked />
+                      <label for="shade-sky" class="form-check-label" data-i18n="sky.show"></label>
                     </div>
                   </div>
                   <p class="form-text mb-0 mt-1" data-i18n="shade.globe_hint"></p>
@@ -605,6 +610,20 @@
                   </div>
                 </div>
               </section>
+              <details class="card card-collapse" open>
+                <summary class="card-header"><h3 class="card-title" data-i18n="sky.why_heading"></h3></summary>
+                <div class="card-body small">
+                  <p class="mb-2" data-i18n="sky.why_beams"></p>
+                  <p id="shade-why-lean" class="mb-2"></p>
+                  <p id="shade-why-bands" class="mb-2"></p>
+                  <table id="shade-why-table" class="table table-sm mb-2">
+                    <thead><tr><th data-i18n="sky.table_where"></th><th data-i18n="sky.table_height"></th><th data-i18n="sky.table_light"></th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                  <p id="shade-why-moon" class="mb-2"></p>
+                  <p class="mb-0 text-body-secondary" data-i18n="sky.why_scale"></p>
+                </div>
+              </details>
               <section class="card">
                 <div class="card-body">
                   <h3 class="card-title" data-i18n="compare.heading"></h3>
@@ -2206,6 +2225,7 @@
   <script src="/js/sun_math.js"></script>
   <script src="/js/places.js"></script>
   <script src="/js/globe.js"></script>
+  <script src="/js/sky.js"></script>
   <script src="/js/today.js"></script>
   <script src="/js/clocks.js"></script>
   <script src="/js/compare.js"></script>

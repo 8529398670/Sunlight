@@ -913,6 +913,11 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   --sun-band-more: #fdae61;
   --sun-band-less: #74add1;
   --sun-band-least: #5e4fa2;
+  /* What sky.js draws around the globe, always on black. */
+  --sky-sun: #ffd34d;
+  --sky-ground: #ff8a00;
+  --sky-moon: #d5d9e2;
+  --sky-line: #ffffff;
 }
 .sun-place-bar { max-width: 80rem; margin: 0 auto 1rem; }
 .sun-year-input { width: 7rem; }

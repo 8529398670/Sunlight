@@ -314,7 +314,7 @@ webhooks:
 files:
   # false hides the screen and makes every /api/files route answer 404. Files
   # already uploaded stay on disk.
-  enabled: true                    # [live]
+  enabled: false                   # [live]
   # The largest single file, in bytes. 104857600 is 100 MiB.
   max_file_bytes: 104857600        # [live]
   # How much one account may keep, in bytes, counting uploads still arriving.

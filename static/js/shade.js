@@ -22,6 +22,14 @@ const Shade = {
     Dom.get( "shade-height" ).addEventListener( "input" , () => this.paint() );
     window.addEventListener( "place" , () => { this.stop(); this.day = null; this.paint(); } );
     window.addEventListener( "nav" , ( event ) => ( event.detail.screen === "shade" ? this.paint() : this.stop() ) );
+    Dom.get( "shade-sky" ).addEventListener( "change" , () => this.paint() );
+    Dom.onPress( Dom.get( "shade-side" ) , () => {
+      if ( !this.globe ) return;
+      // What this view is for is what the switch hides.
+      Dom.get( "shade-sky" ).checked = true;
+      this.globe.goToSide();
+      this.paint();
+    } );
     Compare.init();
   },
 
@@ -99,6 +107,7 @@ const Shade = {
     globe.pinColors = [ "--place-one" , "--place-two" ].map( ( name ) => style.getPropertyValue( name ).trim() );
     globe.onPick( ( spot ) => Compare.pickSpot( spot ) );
     this.globe = globe;
+    this.sky = new GlobeSky( globe );
     this.paint();
   },
 
@@ -188,12 +197,33 @@ const Shade = {
     Dom.all( "[data-shade-day]" ).forEach( ( button ) => button.classList.toggle( "active" , this.turn( button.getAttribute( "data-shade-day" ) ) === this.day ) );
     this.paintCompass( place , policy , at );
     Compare.paint( this.day );
+    this.paintWhy( new Date( at ) );
     if ( this.globe ) {
       this.globe.setPlace( place );
       this.globe.setOther( Compare.other );
       this.globe.setTime( at );
+      this.sky.show( Dom.get( "shade-sky" ).checked );
+      this.sky.set( SunMath.above( "Sun" , new Date( at ) ) , SunMath.above( "Moon" , new Date( at ) ) );
       this.paintBands();
     }
+  },
+
+  // Why the bands on the globe are where they are, in words and numbers.
+  paintWhy( at ) {
+    const sun = SunMath.overhead( at );
+    const lean = Math.abs( sun.latitude ).toFixed( 1 );
+    const word = ( name ) => I18n.get( "sky." + name );
+    const leaning = Number( lean ) < 1 ? "why_level" : sun.latitude > 0 ? "why_north" : "why_south";
+    Dom.text( Dom.get( "shade-why-lean" ) , word( leaning ).replace( "{degrees}" , lean ).replace( "{where}" , GlobeSky.where( sun.latitude , 1 ) ) );
+    Dom.text( Dom.get( "shade-why-bands" ) , word( "why_bands_" + this.bandsFor ) );
+    Dom.swap( Dom.get( "shade-why-table" ).querySelector( "tbody" ) , ...[ 60 , 0 , -60 ].map( ( latitude ) => {
+      const height = 90 - Math.abs( latitude - sun.latitude );
+      const hours = SunMath.halfDay( latitude , sun.latitude ) * 24 / Math.PI;
+      return Dom.el( "tr" , { children: [ GlobeSky.where( latitude ) , Math.round( height ) + "°" , SunMath.lengthText( hours * 3600000 ) ].map( ( text ) => Dom.el( "td" , { text } ) ) } );
+    } ) );
+    const moon = SunMath.moon( at );
+    Dom.text( Dom.get( "shade-why-moon" ) , word( "why_moon" ).replace( "{phase}" , word( "phase_" + moon.phase ) ).replace( "{percent}" , Math.round( moon.lit * 100 ) )
+      .replace( "{where}" , GlobeSky.where( SunMath.above( "Moon" , at ).latitude , 1 ) ) );
   },
 
   // How long a shadow is, for the height of what casts it, or null with the
