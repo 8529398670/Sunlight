@@ -128,6 +128,17 @@ class PlainAskAvoidsNothing( NoNetwork ):
         _ , body = self.sent( ors )
         self.assertNotIn( "options" , body )
 
+    def test_ors_is_asked_for_geojson( self ) -> None:
+        seen: dict = {}
+
+        def request_json( url: str , * , body: Any = None , headers: dict | None = None , timeout: float = 0 ) -> Any:
+            seen.update( headers or {} )
+            return {}
+
+        with mock.patch.object( ors , "request_json" , request_json ) , self.assertRaises( ProviderError ):
+            ors.fetch( [ ( 39.96 , -83.0 ) , ( 40.3 , -83.07 ) ] , base.Ask() , KEY_ONE , "https://ors.example" , 5.0 )
+        self.assertEqual( seen[ "Accept" ] , "application/geo+json" )
+
     def test_graphhopper( self ) -> None:
         _ , body = self.sent( graphhopper , url="https://graphhopper.com/api/1" )
         self.assertNotIn( "custom_model" , body )
