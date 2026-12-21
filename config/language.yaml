@@ -1447,7 +1447,13 @@ shade:
   toward: "Shadow points"
   height_label: "Height of the object"
   height_help: "Feet or meters: the shadow's length comes out in the same unit."
+  picture_heading: "Picture"
   globe_heading: "Most and least sun"
+  tabs_label: "What to show beside the picture"
+  tab_compare: "Compare"
+  tab_compass: "Compass"
+  tab_year: "Year"
+  tab_why: "Why"
   globe_hint: "Click a spot to compare it. Drag to turn, scroll or pinch to zoom. The colors do not count clouds or air, so a pole can come first in its summer."
   bands_choice: "Show the sunniest places for"
   bands_year: "Whole year"
@@ -1463,6 +1469,28 @@ shade:
   band_more: "Sunniest 30%"
   band_less: "Least sunny 30%"
   band_least: "Least sunny 10%"
+
+# The Earth on its way around the Sun, on the Sun and shade screen
+# (static/js/orbit.js).
+orbit:
+  heading: "Around the Sun"
+  label: "The Earth on its orbit around the Sun, leaning and turning. The arrow keys turn the view."
+  view_whole: "Whole orbit"
+  view_earth: "Close up"
+  view_above: "From above"
+  speed_label: "How fast a year plays"
+  speed_day: "Year: 1 day a second"
+  speed_week: "Year: 1 week a second"
+  speed_month: "Year: 1 month a second"
+  note_real: "Every turn of the Earth is shown."
+  note_skip: "The Earth is slowed to one turn in {seconds} seconds so you can see it. It would really turn {turns} times a second."
+  hint: "Drag to turn, scroll or pinch to zoom. Directions, lean and light are real. Sizes are not: the Earth and Sun are drawn far too big."
+  to_sun: "To the Sun"
+  lean_toward: "The north pole leans {degrees}° toward the Sun"
+  lean_away: "The north pole leans {degrees}° away from the Sun"
+  lean_level: "Neither pole leans toward the Sun"
+  season: "North: {north} · South: {south}"
+  distance: "{distance} million km from the Sun, moving {speed} km/s"
 
 glare:
   heading: "Glare"

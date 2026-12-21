@@ -121,7 +121,7 @@ const SolarSystem = {
     Dom.text( Dom.get( "solar-overhead" ) , where );
     const seasons = SunMath.seasons( year );
     const now = at.getTime();
-    const north = now < seasons.march || now >= seasons.december ? 0 : now < seasons.june ? 1 : now < seasons.september ? 2 : 3;
+    const north = SunMath.season( at );
     const names = [ "winter" , "spring" , "summer" , "autumn" ].map( ( name ) => I18n.get( "solar.season_" + name ) );
     Dom.text( Dom.get( "solar-north" ) , names[ north ] );
     Dom.text( Dom.get( "solar-south" ) , names[ ( north + 2 ) % 4 ] );

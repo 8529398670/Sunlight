@@ -1,6 +1,7 @@
 // The Sun and shade screen: which parts of the Earth get the most and the
 // least sun, over a year or on one day, and where the sun stands over the
-// chosen place. The second place beside it is compare.js.
+// chosen place. The second place beside it is compare.js, and the other picture,
+// the Earth on its way around the Sun, is orbit.js.
 const Shade = {
   day: null,
   minutes: 720,
@@ -10,6 +11,8 @@ const Shade = {
   timer: null,
   // "year" or "day": what the colors on the globe are for.
   bandsFor: "year",
+  // Which picture: "globe" or "orbit".
+  picture: "globe",
 
   init() {
     Dom.get( "shade-day" ).addEventListener( "input" , ( event ) => this.go( ClockRules.addDays( this.day.slice( 0 , 4 ) + "-01-01" , Number( event.target.value ) ) , this.minutes ) );
@@ -30,7 +33,28 @@ const Shade = {
       this.globe.goToSide();
       this.paint();
     } );
+    Dom.all( "input[name=shade-picture]" ).forEach( ( radio ) => radio.addEventListener( "change" , () => this.setPicture( radio.value ) ) );
+    Dom.all( "input[name=shade-tab]" ).forEach( ( radio ) => radio.addEventListener( "change" , () => this.setTab( radio.value ) ) );
+    Orbit.init();
     Compare.init();
+  },
+
+  setPicture( name ) {
+    this.stop();
+    this.picture = name;
+    Dom.show( Dom.get( "shade-picture-of-globe" ) , name === "globe" );
+    Dom.show( Dom.get( "shade-bands" ) , name === "globe" );
+    Dom.show( Dom.get( "shade-picture-of-orbit" ) , name === "orbit" );
+    Dom.show( Dom.get( "shade-orbit-controls" ) , name === "orbit" );
+    Orbit.show( name === "orbit" );
+    Orbit.paintNote();
+    this.paint();
+  },
+
+  // Which panel a wide screen shows. A narrow one shows them all.
+  setTab( name ) {
+    Dom.get( "shade-tab-" + name ).checked = true;
+    Dom.all( "[data-shade-panel]" ).forEach( ( panel ) => panel.classList.toggle( "shade-panel-shown" , panel.getAttribute( "data-shade-panel" ) === name ) );
   },
 
   setNow() {
@@ -69,14 +93,31 @@ const Shade = {
     this.stop();
     if ( before === what ) return;
     this.playing = what;
-    this.timer = window.setInterval( () => this.step() , 80 );
+    if ( this.picture === "orbit" ) {
+      const year = this.day.slice( 0 , 4 );
+      Orbit.play( what , this.moment().at , ( at ) => this.follow( at , year ) );
+    } else {
+      this.timer = window.setInterval( () => this.step() , 80 );
+    }
     this.paintPlay();
   },
 
   stop() {
     window.clearInterval( this.timer );
+    Orbit.stop();
     this.playing = null;
     this.paintPlay();
+  },
+
+  // The orbit plays by itself, and the rest of the screen follows it. A year
+  // that ends starts again: this answers the moment to go on from.
+  follow( at , year ) {
+    let now = at;
+    if ( ClockRules.local( Places.current.timezone , now ).day.slice( 0 , 4 ) !== year ) now -= ClockRules.daysIn( Number( year ) ) * ClockRules.day;
+    const local = ClockRules.local( Places.current.timezone , now );
+    [ this.day , this.minutes ] = [ local.day , local.minutes ];
+    this.paint();
+    return now;
   },
 
   // Ten minutes, or two days: each goes round in about fifteen seconds.
@@ -105,7 +146,7 @@ const Shade = {
     if ( !globe ) return;
     const style = window.getComputedStyle( document.documentElement );
     globe.pinColors = [ "--place-one" , "--place-two" ].map( ( name ) => style.getPropertyValue( name ).trim() );
-    globe.onPick( ( spot ) => Compare.pickSpot( spot ) );
+    globe.onPick( ( spot ) => { this.setTab( "compare" ); Compare.pickSpot( spot ); } );
     this.globe = globe;
     this.sky = new GlobeSky( globe );
     this.paint();
@@ -171,15 +212,20 @@ const Shade = {
     }
   },
 
+  // The moment the day and time stand for at the place, on its own clock.
+  moment() {
+    const policy = ClockRules.zonePolicy( Places.current.timezone , this.day );
+    const found = ClockRules.moments( policy , this.day , this.minutes );
+    return { policy , at: found.at.length ? found.at[ 0 ] : found.skipped.at };
+  },
+
   paint() {
     if ( !Places.current || Nav.current() !== "shade" ) return;
     if ( !this.day ) this.setNow();
-    if ( !this.opening ) this.open();
+    if ( !this.opening && this.picture === "globe" ) this.open();
     const place = Places.current;
     const year = Number( this.day.slice( 0 , 4 ) );
-    const policy = ClockRules.policies( place.timezone , year ).current;
-    const found = ClockRules.moments( policy , this.day , this.minutes );
-    const at = found.at.length ? found.at[ 0 ] : found.skipped.at;
+    const { policy , at } = this.moment();
     const slider = Dom.get( "shade-day" );
     slider.max = ClockRules.daysIn( year ) - 1;
     slider.value = ClockRules.dayOfYear( this.day );
@@ -198,7 +244,8 @@ const Shade = {
     this.paintCompass( place , policy , at );
     Compare.paint( this.day );
     this.paintWhy( new Date( at ) );
-    if ( this.globe ) {
+    if ( this.picture === "orbit" ) Orbit.set( at );
+    else if ( this.globe ) {
       this.globe.setPlace( place );
       this.globe.setOther( Compare.other );
       this.globe.setTime( at );

@@ -555,6 +555,9 @@ html { scrollbar-gutter: stable; overflow-anchor: auto; }
 .view.view-narrow { max-width: 48rem; }
 .view.view-wide { max-width: 80rem; }
 .view.view-full { max-width: 120rem; }
+/* The sun screens: pictures, charts and tables side by side, so every bit of
+   width is used. */
+.view.view-fill { max-width: none; }
 .view-title { margin: 0; font-size: 1.5rem; color: var(--app-second-text); }
 .view-description { margin: -0.5rem 0 0; color: var(--bs-secondary-color); }
 .view .card-title { font-size: 1.1rem; font-weight: 600; margin-bottom: 0.75rem; }
@@ -919,7 +922,28 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   --sky-moon: #d5d9e2;
   --sky-line: #ffffff;
 }
-.sun-place-bar { max-width: 80rem; margin: 0 auto 1rem; }
+.sun-place-bar { margin: 0 0 1rem; }
+/* One line on a wide screen, so the screen under it gets the height. What the
+   search finds lies over that screen instead of pushing it down. */
+@media (min-width: 1200px) {
+  .sun-place-bar > .card-body { padding-block: 0.5rem; }
+  .place-line { align-items: center; }
+  .place-line > .col-lg-6:not([hidden]) { width: auto; display: flex; align-items: center; gap: 0.75rem; }
+  .place-line .form-label { flex: none; margin: 0; }
+  .place-line .form-select { width: 16rem; }
+  .place-line .form-text { margin: 0 !important; white-space: nowrap; }
+  .place-line .btn { white-space: nowrap; }
+  .place-line > .place-search { position: relative; flex: 1 1 18rem; max-width: 34rem; margin-inline-start: auto; }
+  .place-line form { flex: 1 1 auto; display: flex; align-items: center; gap: 0.75rem; }
+  .place-line .place-search > #place-results { position: absolute; top: 100%; inset-inline: 0.5rem; z-index: 1000; max-height: 60vh; overflow-y: auto; }
+  .place-line #place-results:not(:empty) { padding: 0.5rem; background: var(--app-surface); border: 1px solid var(--app-border); border-radius: var(--app-radius); box-shadow: var(--bs-box-shadow); }
+}
+@media (min-width: 1200px) and (max-width: 1599.98px) {
+  .place-line .form-text { display: none; }
+}
+@media (min-width: 1200px) {
+  #today-table td { white-space: nowrap; }
+}
 .sun-year-input { width: 7rem; }
 .sun-day { fill: var(--sun-day); }
 .sun-twilight { fill: var(--sun-twilight); }
@@ -1014,7 +1038,22 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .glare-recent-row { padding: 0; }
 .glare-recent-row > button:first-child { flex: 1 1 auto; min-width: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 
-/* Sun and shade: the globe and the day and time stay in view. */
+@media (min-width: 1200px) {
+  .glare-side { flex: none; width: clamp(22rem, 25vw, 30rem); }
+  .glare-main { flex: 1 1 0; min-width: 0; }
+  /* The day and time stay in view beside what they change. */
+  .glare-side { align-self: flex-start; position: sticky; top: var(--app-navbar-height); max-height: calc(100dvh - var(--app-navbar-height)); overflow-y: auto; }
+}
+/* The charts beside the list whose rows pick them. */
+@media (min-width: 1600px) {
+  #glare-answer:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+  #glare-way { justify-self: start; }
+  #glare-answer > * { grid-column: 1 / -1; }
+  #glare-answer > .glare-summary-card { grid-column: 1; }
+  #glare-answer > #glare-route-detail { grid-column: 2; }
+}
+
+/* Sun and shade: the picture and the day and time stay in view. */
 :root { --place-one: #f47230; --place-two: #257de0; }
 :root[data-bs-theme="dark"] { --place-one: #e76624; --place-two: #338ced; }
 .place-key { flex: none; width: 0.75rem; height: 0.75rem; border-radius: 50%; }
@@ -1023,22 +1062,62 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .shade-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .shade-buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
 .shade-globe-card .sun-globe { height: 45vh; }
-.shade-globe-card .btn-group .btn { display: inline-flex; align-items: center; }
+.shade-globe-card .btn-group .btn, .shade-tabs .btn { display: inline-flex; align-items: center; justify-content: center; }
+#shade-orbit-controls[hidden] { display: none !important; }
+.shade-work, .shade-main, .shade-side, .shade-panel { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.shade-work[hidden], .shade-picture[hidden] { display: none; }
+.orbit-picture { background: #000; color: #fff; }
+.orbit-picture canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.orbit-picture canvas:active { cursor: grabbing; }
+.orbit-picture canvas:focus-visible { outline: 2px solid var(--app-accent); outline-offset: -2px; }
+.orbit-facts, .orbit-credit { position: absolute; pointer-events: none; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+.orbit-facts { top: 0.6rem; inset-inline: 0.8rem; }
+.orbit-facts > div { width: fit-content; }
+.orbit-credit { bottom: 0.2rem; inset-inline: 0.4rem; font-size: 0.65rem; }
 @media (max-width: 1199.98px) {
   .shade-view { padding-bottom: 11rem; }
+  .shade-tabs { display: none; }
   .shade-controls { position: fixed; inset-inline: 0; bottom: 0; z-index: 1010; border-radius: 0; border-width: 1px 0 0; }
   .shade-controls .card-body { padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); }
   .shade-buttons { flex-wrap: nowrap; overflow-x: auto; }
   .shade-buttons .btn { flex: none; }
 }
 @media (min-width: 1200px) {
-  .shade-globe-card, .shade-controls { position: sticky; top: calc(var(--app-navbar-height) + 1rem); }
-  /* What scrolls past goes under the day and time, and its edge above them. */
-  .shade-controls { z-index: 5; }
-  .shade-controls::before { content: ""; position: absolute; inset: -1.1rem -0.5rem auto; height: 1.1rem; background: var(--app-bg); }
-  .shade-globe-card { height: min(calc(100dvh - var(--app-navbar-height) - 2rem), 46rem); }
-  .shade-globe-card .card-body { display: flex; flex-direction: column; min-height: 0; }
+  .shade-work { display: grid; grid-template-columns: minmax(0, 1fr) clamp(24rem, 27vw, 38rem); }
+  .shade-panel:not(.shade-panel-shown) { display: none; }
+  .shade-tabs { flex: none; }
+  .shade-view > .view-title, .shade-view > .view-description, .clocks-view > .view-title, .clocks-view > .view-description { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .shade-globe-card { min-height: 26rem; }
+  .shade-globe-card > .card-body, .shade-picture:not([hidden]) { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
   .shade-globe-card .sun-globe { flex: 1 1 0; height: auto; min-height: 12rem; }
+  .shade-globe-card .form-text { max-width: none; }
+  .shade-controls { flex: none; }
+  .shade-controls > .card-body { padding-block: 0.6rem; }
+  .shade-buttons .btn { padding-inline: 0.45rem; font-size: 0.8rem; }
+  #compare-table > :not(caption) > * > * { padding-block: 0.15rem; }
+  #compare-table .compare-group th { padding-top: 0.3rem; }
+}
+/* Clock changes: the globe is as tall as the times and charts beside it leave room for. */
+@media (min-width: 1200px) {
+  .app-main:has(> #signed-in > .clocks-view.view-active) { padding-block: 1rem; }
+  .clocks-globe-card { flex: 1 1 auto; }
+  .clocks-globe-card > .card-body { display: flex; flex-direction: column; }
+  .clocks-globe-card .btn-group { align-self: flex-start; }
+  .clocks-globe-card .sun-globe { flex: 1 1 0; height: auto; min-height: 18rem; }
+}
+/* In a low window the picture needs the height more than its hint does. */
+@media (min-width: 1200px) and (max-height: 859.98px) {
+  .shade-hint { display: none; }
+}
+/* The whole screen fits the window, and only a panel that is too tall for it
+   scrolls, by itself. In a window too low for that the page scrolls as usual. */
+@media (min-width: 1200px) and (min-height: 660px) {
+  .app-main:has(> #signed-in > .shade-view.view-active) { height: calc(100dvh - var(--app-navbar-height)); padding-block: 1rem; }
+  .app-main > #signed-in:not([hidden]):has(> .shade-view.view-active) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .shade-view.view-active, .shade-work:not([hidden]) { flex: 1 1 0; min-height: 0; }
+  .shade-main, .shade-side { min-height: 0; }
+  .shade-globe-card { flex: 1 1 0; min-height: 0; }
+  .shade-panel-shown { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 }
 
 /* Two places side by side. */

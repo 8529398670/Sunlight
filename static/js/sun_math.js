@@ -115,6 +115,14 @@ const SunMath = {
     };
   },
 
+  // The northern half's season at a moment: 0 winter, 1 spring, 2 summer, 3
+  // autumn. The southern half's is two on.
+  season( at ) {
+    const now = at.getTime();
+    const turns = this.seasons( at.getUTCFullYear() );
+    return now < turns.march || now >= turns.december ? 0 : now < turns.june ? 1 : now < turns.september ? 2 : 3;
+  },
+
   lengthText( milliseconds ) {
     const minutes = Math.round( milliseconds / 60000 );
     return I18n.get( "sun.length" ).replace( "{hours}" , Math.floor( minutes / 60 ) ).replace( "{minutes}" , minutes % 60 );
