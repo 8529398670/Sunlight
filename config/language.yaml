@@ -1397,7 +1397,7 @@ glare:
   nothing_found: "Nothing found. Try adding the city."
   pick_one: "Choose one:"
   no_service: "No route service is ready. The Account screen has the list."
-  privacy: "What you search for goes to Photon, and both ends of the drive to the route service. The map comes from Esri."
+  privacy: "What you search for, and roughly where you are looking, goes to Photon and Nominatim, and both ends of the drive to the route service. The map comes from Esri."
   headline_strong: "{strong} min of strong glare"
   headline_some: "{some} min of some glare"
   headline_none: "No glare on this drive"

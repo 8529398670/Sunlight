@@ -1312,7 +1312,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 
 ## glare_search_address
 
-Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Photon, a public OpenStreetMap search. Pass a result's lat and lon to glare_check.
+Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Photon and Nominatim, two public OpenStreetMap searches. Pass a result's lat and lon to glare_check.
 
 |  |  |
 |---|---|
@@ -1324,6 +1324,9 @@ Up to 8 addresses or places matching what you type, for either end of a drive. I
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `near` | object or null | no |  | Matches around here come first. It is rounded to about 10 km before it is sent. |
+| `near.lat` | number | yes | -90 to 90 |  |
+| `near.lon` | number | yes | -180 to 180 |  |
 | `q` | string | yes | at most 200 characters | A street address, a city or a named place. At least 3 characters. |
 
 ## glare_services

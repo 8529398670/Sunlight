@@ -71,6 +71,7 @@ def list_services( request: Request , body: NoInput ) -> ServicesReply:
 
 class SearchAddresses( RequestType ):
     q: Annotated[ str , Meta( max_length=200 , description="A street address, a city or a named place. At least 3 characters." ) ]
+    near: Annotated[ Spot | None , Meta( description="Matches around here come first. It is rounded to about 10 km before it is sent." ) ] = None
 
 
 class FoundAddress( Reply ):
@@ -87,7 +88,7 @@ class SearchAddressesReply( Reply ):
     "POST /api/glare/search" , summary="Search for an address" ,
     tag="Glare" , errors=( 409 , ) ,
     description="Up to 8 addresses or places matching what you type, for either end of a drive. "
-    "It changes nothing. What you search for is sent to Photon, a public OpenStreetMap search." ,
+    "It changes nothing. What you search for is sent to Photon and Nominatim, two public OpenStreetMap searches." ,
     mcp_note="Pass a result's lat and lon to glare_check." ,
     mcp="glare_search_address" , read_only=True ,
 )
@@ -96,7 +97,7 @@ def search_addresses( request: Request , body: SearchAddresses ) -> SearchAddres
     if len( words ) < 3:
         raise Refused( 400 , "type at least 3 characters" )
     try:
-        found = geocode.addresses( words )
+        found = geocode.addresses( words , ( body.near.lat , body.near.lon ) if body.near else None )
     except outbound.FetchError as error:
         print( f"[glare] {error}" , flush=True )
         raise Refused( 409 , "the address search did not answer; try again in a moment" ) from None

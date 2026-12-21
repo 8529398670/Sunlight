@@ -80,6 +80,13 @@ const Glare = {
     Dom.clear( Dom.get( "glare-" + side + "-results" ) );
   },
 
+  // Where matches should come first: around the other end, or else the chosen
+  // place. Only roughly, which is all a search needs.
+  near( side ) {
+    const spot = this.ends[ side === "start" ? "end" : "start" ] || Places.current;
+    return spot ? { lat: Number( spot.lat.toFixed( 1 ) ) , lon: Number( spot.lon.toFixed( 1 ) ) } : null;
+  },
+
   async search( side ) {
     const input = Dom.get( "glare-" + side );
     const results = Dom.get( "glare-" + side + "-results" );
@@ -91,7 +98,7 @@ const Glare = {
     }
     Dom.clearFieldError( input );
     try {
-      const answer = await Api.searchAddresses( words );
+      const answer = await Api.searchAddresses( words , this.near( side ) );
       if ( input.value.trim() !== words ) return;
       if ( !answer.addresses.length ) {
         say( I18n.get( "glare.nothing_found" ) );

@@ -315,7 +315,7 @@ const Api = {
   deletePlace( id )            { return this.post( "/api/places/" + encodeURIComponent( id ) + "/delete" ); },
   restorePlace( id )           { return this.post( "/api/places/" + encodeURIComponent( id ) + "/restore" ); },
   glareServices()              { return this.request( "/api/glare/services" ); },
-  searchAddresses( words )     { return this.post( "/api/glare/search" , { q: words } ); },
+  searchAddresses( words , near ) { return this.post( "/api/glare/search" , near ? { q: words , near } : { q: words } ); },
   checkGlare( drive )          { return this.post( "/api/glare/check" , drive ); },
   drives()                     { return this.request( "/api/drives" + this.query( { limit: 100 } ) ); },
   saveDrive( drive )           { return this.post( "/api/drives" , drive ); },

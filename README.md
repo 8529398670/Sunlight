@@ -44,7 +44,10 @@ them all), and `~/.config/sunlight/` the data. The API is in
   key and no traffic. Google, Valhalla, OpenRouteService, GraphHopper, TomTom,
   Mapbox and HERE can be chosen instead; keys go on the Account screen. Google
   counts traffic for a drive still to come, which it may bill at a higher rate.
-- **Address search:** [Photon](https://photon.komoot.io). No key. The time zone
+- **Address search:** [Photon](https://photon.komoot.io), and
+  [Nominatim](https://nominatim.openstreetmap.org) for house numbers and what
+  Photon does not know. No key. Matches near the drive's other end, or the
+  chosen place, come first. The time zone
   of the start comes from Open-Meteo, asked with rounded coordinates.
 - **Willy Weather:** read from its public pages, for places in the United
   States, and kept for 12 hours. `willyweather.enabled` in Settings turns it off.

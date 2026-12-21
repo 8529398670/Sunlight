@@ -3039,10 +3039,37 @@
         "readOnlyHint": true,
         "title": "Search for an address"
       },
-      "description": "Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Photon, a public OpenStreetMap search. Pass a result's lat and lon to glare_check.",
+      "description": "Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Photon and Nominatim, two public OpenStreetMap searches. Pass a result's lat and lon to glare_check.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "near": {
+            "description": "Matches around here come first. It is rounded to about 10 km before it is sent.",
+            "oneOf": [
+              {
+                "properties": {
+                  "lat": {
+                    "maximum": 90,
+                    "minimum": -90,
+                    "type": "number"
+                  },
+                  "lon": {
+                    "maximum": 180,
+                    "minimum": -180,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "lat",
+                  "lon"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "q": {
             "description": "A street address, a city or a named place. At least 3 characters.",
             "maxLength": 200,

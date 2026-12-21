@@ -8,6 +8,7 @@ import io
 import json
 import unittest
 from unittest import mock
+from urllib.parse import parse_qs , urlsplit
 
 from app.core import geocode , outbound
 from app.core.db import BUCKET_DRIVES
@@ -110,16 +111,98 @@ class Check( RoutesTestCase ):
 
 
 class Addresses( RoutesTestCase ):
+    def setUp( self ) -> None:
+        super().setUp()
+        geocode._answers.clear()
+        patcher = mock.patch.object( geocode , "NUMBER_EVERY_SECONDS" , 0 )
+        patcher.start()
+        self.addCleanup( patcher.stop )
+        geocode._next_turn = 0.0
+
+    def services( self , photon: object , nominatim: object ) -> mock.Mock:
+        def answer( host: str , _target: str ) -> tuple[ str , str ]:
+            reply = photon if host == geocode.ADDRESS_HOST else nominatim
+            if isinstance( reply , Exception ):
+                raise reply
+            return json.dumps( reply ) , ""
+
+        patcher = mock.patch.object( outbound , "fetch" , side_effect=answer )
+        self.addCleanup( patcher.stop )
+        return patcher.start()
+
+    @staticmethod
+    def asked( fetch: mock.Mock , host: str ) -> list[ dict ]:
+        return [ parse_qs( urlsplit( call[ 0 ][ 1 ] ).query ) for call in fetch.call_args_list if call[ 0 ][ 0 ] == host ]
+
+    def test_a_house_number_photon_misses( self ) -> None:
+        photon = { "features": [
+            { "properties": { "housenumber": "4521" , "street": "Summit Street" , "city": "Kansas City" } , "geometry": { "coordinates": [ -94.59 , 39.04 ] } } ,
+            { "properties": { "name": "Oak Cafe" , "city": "Kansas City" } , "geometry": { "coordinates": [ -94.5801 , 39.0401 ] } } ,
+        ] }
+        nominatim = [
+            { "name": "Oak Street" , "lat": "39.1" , "lon": "-94.5" , "address": { "road": "Oak Street" , "city": "Kansas City" } } ,
+            { "name": "" , "lat": "39.04" , "lon": "-94.58" , "address": { "house_number": "4521" , "road": "Oak Street" , "city": "Kansas City" } } ,
+            { "name": "Broken" , "lat": "x" , "lon": "0" } ,
+        ]
+        fetch = self.services( photon , nominatim )
+        body = { "q": "4521 Oak St Apt 4, Kansas City" , "near": { "lat": 39.0997 , "lon": -94.5786 } }
+        for _ in range( 2 ):
+            status , reply = self.call( "POST" , "/api/glare/search" , key=self.user_key , body=body )
+            self.assertEqual( status , 200 , reply )
+            self.assertEqual( [ each[ "name" ] for each in reply[ "addresses" ] ] , [ "4521 Oak Street, Kansas City" , "4521 Summit Street, Kansas City" , "Oak Street, Kansas City" ] )
+        self.assertEqual( fetch.call_count , 2 , "an answer is used again" )
+        photon_query , nominatim_query = self.asked( fetch , geocode.ADDRESS_HOST )[ 0 ] , self.asked( fetch , geocode.NUMBER_HOST )[ 0 ]
+        self.assertEqual( ( photon_query[ "lat" ] , photon_query[ "lon" ] ) , ( [ "39.1" ] , [ "-94.6" ] ) )
+        self.assertEqual( nominatim_query[ "q" ] , [ "4521 Oak St, Kansas City" ] )
+        self.assertEqual( nominatim_query[ "viewbox" ] , [ "-95.6,40.1,-93.6,38.1" ] )
+
+    def test_a_name_photon_knows_goes_no_further( self ) -> None:
+        fetch = self.services( { "features": [ { "properties": { "name": "Oak Cafe" } , "geometry": { "coordinates": [ 1 , 2 ] } } ] } , [] )
+        self.assertEqual( [ each.name for each in geocode.addresses( "Oak Cafe" ) ] , [ "Oak Cafe" ] )
+        self.assertEqual( self.asked( fetch , geocode.NUMBER_HOST ) , [] )
+
+    def test_one_service_stands_in_for_the_other( self ) -> None:
+        down = outbound.FetchError( "down" )
+        jordan = [ { "name": "Jordan" , "lat": "31.2" , "lon": "36.9" , "address": { "country": "Jordan" } } ]
+        for photon in ( down , { "features": [] } ):
+            geocode._answers.clear()
+            self.services( photon , jordan )
+            self.assertEqual( [ each.name for each in geocode.addresses( "Jordan" ) ] , [ "Jordan" ] )
+        geocode._answers.clear()
+        self.services( { "features": [ { "properties": { "name": "Hall" } , "geometry": { "coordinates": [ 1 , 2 ] } } ] } , down )
+        with contextlib.redirect_stdout( io.StringIO() ):
+            self.assertEqual( [ each.name for each in geocode.addresses( "1 Hall Road" ) ] , [ "Hall" ] )
+        geocode._answers.clear()
+        self.services( down , down )
+        with contextlib.redirect_stdout( io.StringIO() ):
+            self.assertEqual( self.call( "POST" , "/api/glare/search" , key=self.user_key , body={ "q": "1 Hall Road" } )[ 0 ] , 409 )
+
+    def test_a_unit_is_left_out( self ) -> None:
+        for words , wanted in {
+            "350 5th Ave Apt 4, New York": "350 5th Ave, New York" , "350 5th Ave, Suite 200B": "350 5th Ave" ,
+            "350 5th Ave #4 New York": "350 5th Ave New York" , "12 Main St, Sault Ste Marie": "12 Main St, Sault Ste Marie" ,
+            "12 Unity Road": "12 Unity Road" , "Unit 4": "Unit 4" , "12 Apt Street": "12 Apt Street" ,
+        }.items():
+            self.assertEqual( geocode.without_unit( words ) , wanted )
+
+    def test_nominatim_is_asked_in_turns( self ) -> None:
+        with mock.patch.object( geocode , "NUMBER_EVERY_SECONDS" , 3.0 ) , mock.patch.object( geocode.time , "sleep" ) as sleep:
+            geocode._take_turn()
+            geocode._take_turn()
+            self.assertGreater( sleep.call_args[ 0 ][ 0 ] , 2.5 )
+            with self.assertRaises( outbound.FetchError ):
+                geocode._take_turn()
+
     def test_search( self ) -> None:
         def row( name: str , *spot: float ) -> dict:
             return { "properties": { "name": name , "housenumber": "1" , "street": "Main Street" , "city": "Columbus" , "state": "Ohio" } , "geometry": { "coordinates": spot } }
 
         answer = json.dumps( { "features": [ row( "Hall" , -83.0 , 40.0 ) , row( "Hall" , -83.1 , 40.1 ) , { "properties": None } ] } )
-        with mock.patch.object( outbound , "fetch" , return_value=( answer , "" ) ) as fetch:
-            status , reply = self.call( "POST" , "/api/glare/search" , key=self.user_key , body={ "q": " 1  Main Street " } )
+        fetch = self.services( json.loads( answer ) , [] )
+        status , reply = self.call( "POST" , "/api/glare/search" , key=self.user_key , body={ "q": " 1  Main Street " } )
         self.assertEqual( status , 200 )
         self.assertEqual( reply[ "addresses" ] , [ { "name": "Hall, 1 Main Street, Columbus, Ohio" , "lat": 40.0 , "lon": -83.0 } ] )
-        self.assertIn( "q=1+Main+Street&" , fetch.call_args[ 0 ][ 1 ] )
+        self.assertEqual( self.asked( fetch , geocode.ADDRESS_HOST )[ 0 ][ "q" ] , [ "1 Main Street" ] )
         self.assertEqual( self.call( "POST" , "/api/glare/search" , key=self.user_key , body={ "q": "ab" } )[ 0 ] , 400 )
 
     def test_the_time_zone_search_gets_a_rounded_point( self ) -> None:

@@ -1,14 +1,19 @@
-"""Finding places. Neither service needs a key.
+"""Finding places. No service here needs a key.
 
 - search: a city or postal code, through Open-Meteo. It gives each place its
   time zone, which the sun screens need as much as its coordinates.
-- addresses: a street address or a named place, through Photon, for the ends
-  of a drive. It has no time zones; timezone_at asks Open-Meteo for one.
+- addresses: a street address or a named place, through Photon and Nominatim,
+  for the ends of a drive. They have no time zones; timezone_at asks Open-Meteo
+  for one.
 """
 from __future__ import annotations
 
 import json
+import re
 import threading
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
@@ -18,8 +23,18 @@ from app.core import outbound
 HOST = "geocoding-api.open-meteo.com"
 RESULTS_MOST = 8
 ADDRESS_HOST = "photon.komoot.io"
+NUMBER_HOST = "nominatim.openstreetmap.org"
+NUMBER_EVERY_SECONDS = 1.0
+WAIT_MOST_SECONDS = 5.0
+ANSWER_KEPT_SECONDS = 24 * 60 * 60
+ANSWERS_MOST = 500
+# How close, in degrees, two services' answers are when they are one place:
+# about 50 m.
+SAME_SPOT = 0.0005
 ZONE_HOST = "api.open-meteo.com"
 ZONES_MOST = 2000
+
+Point = tuple[ float , float ]
 
 
 @dataclass
@@ -80,17 +95,45 @@ class Address:
     name: str
     lat: float
     lon: float
+    # The house number, "" for anything but a street address.
+    number: str = ""
 
 
-def _address_name( row: dict[ str , Any ] ) -> str:
+# An apartment in a street address, which Nominatim finds nothing for.
+UNIT = re.compile( r"^(\d\S*\s.*?)[\s,]+(?:(?:apartment|apt|suite|ste|unit|room|rm)\.?\s*#?\s*|#\s*)(?:\d[\w-]*|[a-z]\d*)(\s|,|$)" , re.IGNORECASE )
+
+
+def without_unit( words: str ) -> str:
+    return UNIT.sub( r"\1\2" , words ).strip()
+
+
+def house_numbers( words: str ) -> set[ str ]:
+    """The words that can be a house number, none when this cannot be a street
+    address."""
+    parts = words.casefold().replace( "," , " " ).split()
+    numbers = { part for part in parts if part[ 0 ].isdigit() }
+    return set() if len( numbers ) == len( set( parts ) ) else numbers
+
+
+def _address( name: object , number: object , street: object , rest: list[ object ] , lat: object , lon: object ) -> Address | None:
     """"Union Terminal, 1301 Western Avenue, Cincinnati, Ohio, United States"."""
-    street = " ".join( str( row.get( part ) or "" ) for part in ( "housenumber" , "street" ) ).strip()
-    parts = [ str( row.get( "name" ) or "" ) , street , str( row.get( "city" ) or "" ) , str( row.get( "state" ) or "" ) , str( row.get( "country" ) or "" ) ]
-    return ", ".join( dict.fromkeys( part for part in parts if part ) )[ :200 ]
+    house = str( number or "" ) if street else ""
+    parts = [ str( name or "" ) , f"{house} {street or ''}".strip() , *( str( part or "" ) for part in rest ) ]
+    words = ", ".join( dict.fromkeys( part for part in parts if part ) )[ :200 ]
+    spot = ( round( float( str( lat ) ) , 5 ) , round( float( str( lon ) ) , 5 ) )
+    if not words or not ( -90 <= spot[ 0 ] <= 90 and -180 <= spot[ 1 ] <= 180 ):
+        return None
+    return Address( words , *spot , house )
 
 
-def addresses( words: str ) -> list[ Address ]:
-    body , _ = outbound.fetch( ADDRESS_HOST , "/api/?" + urlencode( { "q": words , "limit": RESULTS_MOST , "lang": "en" } ) )
+def _ask_photon( words: str , near: Point | None ) -> list[ Address ]:
+    # More than are shown: the same building is often listed as several things.
+    query: dict[ str , object ] = { "q": words , "limit": RESULTS_MOST * 2 , "lang": "en" }
+    if near:
+        # Photon's own weight for being near, or a smaller zoom, puts Paris,
+        # Kentucky before Paris, France.
+        query |= { "lat": near[ 0 ] , "lon": near[ 1 ] , "zoom": 11 , "location_bias_scale": 0.5 }
+    body , _ = outbound.fetch( ADDRESS_HOST , "/api/?" + urlencode( query ) )
     try:
         rows = json.loads( body ).get( "features" ) or []
     except ( ValueError , AttributeError ):
@@ -99,13 +142,120 @@ def addresses( words: str ) -> list[ Address ]:
     for row in rows:
         try:
             lon , lat = row[ "geometry" ][ "coordinates" ][ :2 ]
-            address = Address( _address_name( row[ "properties" ] ) , round( float( lat ) , 5 ) , round( float( lon ) , 5 ) )
+            of = row[ "properties" ]
+            address = _address( of.get( "name" ) , of.get( "housenumber" ) , of.get( "street" ) , [ of.get( "city" ) , of.get( "state" ) , of.get( "country" ) ] , lat , lon )
         except ( KeyError , TypeError , ValueError , AttributeError ):
             continue
-        # The same building is often listed as several things.
-        if address.name and all( each.name != address.name for each in found ):
+        if address:
             found.append( address )
     return found
+
+
+def _ask_nominatim( words: str , near: Point | None ) -> list[ Address ]:
+    query: dict[ str , object ] = { "q": without_unit( words ) , "format": "jsonv2" , "addressdetails": 1 , "limit": RESULTS_MOST , "accept-language": "en" }
+    if near and any( each.isdigit() for each in words ):
+        # Only a preference: places outside the box are found too. Not for a
+        # name: it would put Paris, Kentucky before Paris, France.
+        south , north = max( near[ 0 ] - 1 , -90 ) , min( near[ 0 ] + 1 , 90 )
+        west , east = max( near[ 1 ] - 1 , -180 ) , min( near[ 1 ] + 1 , 180 )
+        query[ "viewbox" ] = f"{west:.1f},{north:.1f},{east:.1f},{south:.1f}"
+    _take_turn()
+    body , _ = outbound.fetch( NUMBER_HOST , "/search?" + urlencode( query ) )
+    try:
+        rows = json.loads( body )
+    except ValueError:
+        rows = None
+    if not isinstance( rows , list ):
+        raise outbound.FetchError( f"{NUMBER_HOST} sent something unreadable" )
+    found: list[ Address ] = []
+    for row in rows:
+        try:
+            of = row.get( "address" ) or {}
+            town = next( ( of[ kind ] for kind in ( "city" , "town" , "village" , "hamlet" , "municipality" ) if of.get( kind ) ) , "" )
+            address = _address( row.get( "name" ) , of.get( "house_number" ) , of.get( "road" ) , [ town , of.get( "state" ) , of.get( "country" ) ] , row[ "lat" ] , row[ "lon" ] )
+        except ( KeyError , TypeError , ValueError , AttributeError ):
+            continue
+        if address:
+            found.append( address )
+    return found
+
+
+_turn_lock = threading.Lock()
+_next_turn = 0.0
+
+
+def _take_turn() -> None:
+    """Waits until Nominatim may be asked: once a second from everyone here
+    together, https://operations.osmfoundation.org/policies/nominatim/"""
+    global _next_turn
+    with _turn_lock:
+        now = time.monotonic()
+        turn = max( _next_turn , now )
+        if turn - now > WAIT_MOST_SECONDS:
+            raise outbound.FetchError( f"too many searches are waiting for {NUMBER_HOST}" )
+        _next_turn = turn + NUMBER_EVERY_SECONDS
+    time.sleep( turn - now )
+
+
+_answers: dict[ tuple[ object , ... ] , tuple[ float , list[ Address ] ] ] = {}
+_answers_lock = threading.Lock()
+
+
+def _held( ask: Callable[ [ str , Point | None ] , list[ Address ] ] , words: str , near: Point | None ) -> list[ Address ]:
+    """What ask answers, or answered in the last day. Only in memory."""
+    key = ( ask.__name__ , words.casefold() , near )
+    with _answers_lock:
+        until , found = _answers.get( key , ( 0.0 , [] ) )
+    if time.monotonic() < until:
+        return found
+    found = ask( words , near )
+    with _answers_lock:
+        _answers.pop( key , None )
+        if len( _answers ) >= ANSWERS_MOST:
+            del _answers[ next( iter( _answers ) ) ]
+        _answers[ key ] = ( time.monotonic() + ANSWER_KEPT_SECONDS , found )
+    return found
+
+
+def _combine( *lists: list[ Address ] ) -> list[ Address ]:
+    """The lists after one another, without what an earlier one has."""
+    found: list[ Address ] = []
+    for each_list in lists:
+        before = list( found )
+        for each in each_list:
+            known = any( abs( each.lat - other.lat ) < SAME_SPOT and abs( each.lon - other.lon ) < SAME_SPOT for other in before )
+            if not known and all( each.name != other.name for other in found ):
+                found.append( each )
+    return found[ :RESULTS_MOST ]
+
+
+def addresses( words: str , near: Point | None = None ) -> list[ Address ]:
+    """Best first. Photon knows few house numbers and answers with other
+    streets instead; Nominatim also works numbers out from the ones around
+    them. So it is asked too when this may be a street address, or when Photon
+    had nothing. One of the two answering is enough."""
+    if near:
+        near = ( round( near[ 0 ] , 1 ) , round( near[ 1 ] , 1 ) )
+    numbers = house_numbers( words )
+    with ThreadPoolExecutor( max_workers=1 ) as pool:
+        asked = pool.submit( _held , _ask_nominatim , words , near ) if numbers else None
+        failed: outbound.FetchError | None = None
+        found: list[ Address ] = []
+        try:
+            found = _held( _ask_photon , words , near )
+        except outbound.FetchError as error:
+            failed = error
+        if asked is None and found:
+            return _combine( found )
+        try:
+            others = asked.result() if asked else _held( _ask_nominatim , words , near )
+        except outbound.FetchError as error:
+            if failed:
+                raise outbound.FetchError( f"{failed}; {error}" ) from None
+            print( f"[geocode] {error}" , flush=True )
+            return _combine( found )
+    exact = [ each for each in others if each.number.casefold() in numbers ]
+    return _combine( exact , found , [ each for each in others if each not in exact ] )
 
 
 _zones: dict[ tuple[ float , float ] , str ] = {}
