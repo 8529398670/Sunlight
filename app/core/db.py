@@ -69,6 +69,8 @@ BUCKET_META = "meta"
 BUCKET_PLACES = "places"
 # The drives a person saved for the Glare screen (app/models/drives.py).
 BUCKET_DRIVES = "drives"
+# The addresses a person used for a drive (app/models/addresses.py).
+BUCKET_ADDRESSES = "addresses"
 
 BUCKETS = (
     BUCKET_USERS ,
@@ -89,6 +91,7 @@ BUCKETS = (
     BUCKET_META ,
     BUCKET_PLACES ,
     BUCKET_DRIVES ,
+    BUCKET_ADDRESSES ,
 )
 
 # How long a writer waits for another writer before giving up. Without it a

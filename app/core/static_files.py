@@ -42,6 +42,11 @@ BINARY_CACHE_SECONDS = 60 * 60 * 24 * 7  # 7 days
 # The paths of the app's screens and cards, as index.html declares them
 # (<section class="view" data-view="users" data-path="/admin/users">).
 SCREEN_PATH = re.compile( r'data-path="/([a-z0-9-]+(?:/[a-z0-9-]+)*)"' )
+# A screen that opens one thing by its id (data-item-path="/glare" serves
+# /glare/<id>), and what such an id looks like. Whether the id exists is the
+# API's to say: the page is the same for every one.
+ITEM_PATH = re.compile( r'data-item-path="/([a-z0-9-]+(?:/[a-z0-9-]+)*)"' )
+ITEM_ID = re.compile( r"[A-Za-z0-9_-]{8,40}" )
 
 # The signed-out page says why someone is there by its path: a login link that
 # did not work, a sign-in that took too long, a session that ended.
@@ -117,7 +122,7 @@ class StaticServer:
         self.root = root.resolve()
         self.index_file = index_file
         # index.html's paths, kept until the file changes.
-        self._screens: tuple[ int , frozenset[ str ] ] = ( -1 , frozenset() )
+        self._screens: tuple[ int , frozenset[ str ] , frozenset[ str ] ] = ( -1 , frozenset() , frozenset() )
 
     def resolve( self , request_path: str ) -> Path | None:
         """Turn a request path into a file path under the root, or None. The
@@ -148,11 +153,19 @@ class StaticServer:
         try:
             stamp = path.stat().st_mtime_ns if path is not None else -1
             if stamp != self._screens[ 0 ]:
-                found = frozenset( SCREEN_PATH.findall( path.read_text( encoding="utf-8" ) ) )
-                self._screens = ( stamp , found )
+                page = path.read_text( encoding="utf-8" )
+                self._screens = ( stamp , frozenset( SCREEN_PATH.findall( page ) ) , frozenset( ITEM_PATH.findall( page ) ) )
         except OSError:
             return frozenset()
         return self._screens[ 1 ]
+
+    def is_screen( self , page: str ) -> bool:
+        """Whether index.html shows this path: a screen or card of its own, or
+        one thing on a screen that opens them by id."""
+        if page in self.screen_paths():
+            return True
+        parent , _ , item = page.rpartition( "/" )
+        return parent in self._screens[ 2 ] and ITEM_ID.fullmatch( item ) is not None
 
     def _read_text_asset( self , path: Path , accepts_gzip: bool , if_none_match: str ) -> tuple[ bytes | None , str , bool ]:
         """The body to send (None for a 304), its tag, and whether it is gzipped.
@@ -182,7 +195,7 @@ class StaticServer:
         # with a credential in the path have their own routes (/login/...,
         # /join/...).
         path = self.resolve( request_path )
-        if ( path is None or not path.is_file() ) and ( page in SIGNED_OUT_PATHS or page in await run_in_threadpool( self.screen_paths ) ):
+        if ( path is None or not path.is_file() ) and ( page in SIGNED_OUT_PATHS or await run_in_threadpool( self.is_screen , page ) ):
             path = self.resolve( self.index_file )
         if path is None or not path.is_file():
             return _not_found( request )

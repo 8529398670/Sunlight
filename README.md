@@ -11,7 +11,8 @@ Daylight, clock changes and the sun, for any place.
 | Solar system | The planets on any day, and how the Earth leans |
 
 Places are searched by city or ZIP code, drives by address, and both are saved
-for each person.
+for each person, with the last 30 addresses used. A saved drive has its own link,
+`/glare/<id>`, which opens it for today and works only for the person who saved it.
 
 ## Run it
 
@@ -36,10 +37,12 @@ them all), and `~/.config/sunlight/` the data. The API is in
 - **Clock changes:** the time zone rules in the browser (`static/js/clock_rules.js`),
   and Python's `tzdata` on the server. 1970 to 2100.
 - **Place search:** [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api). No key.
-- **Glare:** `app/core/glare.py` cuts the route into pieces of about a minute
-  and takes the angle between straight ahead and the sun, height included. Up to
+- **Glare:** `app/core/glare.py` cuts the route into pieces of about 20
+  seconds and takes the angle between straight ahead and the sun, height included. Up to
   15° is strong and up to 30° is some; these limits are a rule of thumb. Hills,
-  buildings, trees and clouds are not counted.
+  buildings, trees and clouds are not counted. The whole day is worked out at
+  every 5 minutes. The cloud forecast shown beside it is Open-Meteo's, for the
+  start of the drive, up to 16 days ahead.
 - **Driving routes:** [OSRM](https://project-osrm.org)'s public server, with no
   key and no traffic. Google, Valhalla, OpenRouteService, GraphHopper, TomTom,
   Mapbox and HERE can be chosen instead; keys go on the Account screen. Google
@@ -60,7 +63,8 @@ Built from the python-webserver template. What is this app's own:
 
 - `app/routes/places.py`, `app/routes/sun.py`, `app/models/places.py`
 - `app/core/sun.py`, `glare.py`, `geocode.py`, `willyweather.py`, `outbound.py`
-- `app/routes/glare.py`, `drives.py`, `providers.py`, and `app/models/drives.py`
+- `app/routes/glare.py`, `drives.py`, `addresses.py`, `providers.py`, and
+  `app/models/drives.py`, `addresses.py`
 - `app/roads/`, `app/models/provider_keys.py`: the route services and their keys,
   shared with Public Transportation Planner and Backroad Route Finder
 - `app/models/key_import.py`, `scripts/backroad_keys.py`: copy the keys from

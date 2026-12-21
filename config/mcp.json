@@ -99,6 +99,89 @@
   ],
   "tools": [
     {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete an address"
+      },
+      "description": "Takes an address off your list. Saved drives keep theirs. addresses_save puts it back.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "address_id": {
+            "description": "The address's id, from GET /api/addresses (addresses_list over MCP).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address_id"
+        ],
+        "type": "object"
+      },
+      "name": "addresses_delete",
+      "route": "POST /api/addresses/{address_id}/delete",
+      "title": "Delete an address"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List your addresses"
+      },
+      "description": "The addresses you used for a drive before, the last one used first. Pass one's lat and lon to glare_check.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "addresses_list",
+      "route": "GET /api/addresses",
+      "title": "List your addresses"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Save an address"
+      },
+      "description": "Puts an address at the top of your list. One already there moves up and takes the new name. Past 30, the one unused longest goes.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "lat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "lat",
+          "lon",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "addresses_save",
+      "route": "POST /api/addresses",
+      "title": "Save an address"
+    },
+    {
       "adminOnly": true,
       "annotations": {
         "destructiveHint": true,
@@ -2953,7 +3036,7 @@
         "readOnlyHint": true,
         "title": "Check a drive for sun glare"
       },
-      "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there, how that changes with the time you leave, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted, nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.",
+      "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3017,7 +3100,7 @@
             "type": "string"
           },
           "with_line": {
-            "description": "Also answer each route's line, for drawing it on a map.",
+            "description": "Also answer each route's line, for drawing it on a map, and day_levels.",
             "type": "boolean"
           }
         },

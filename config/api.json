@@ -4079,6 +4079,271 @@
         ]
       }
     },
+    "/api/addresses": {
+      "get": {
+        "description": "The addresses you used for a drive before, the last one used first.",
+        "operationId": "get_api_addresses",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "addresses": {
+                      "description": "The last one used first, up to 30.",
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "lat": {
+                            "type": "number"
+                          },
+                          "lon": {
+                            "type": "number"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "used_at": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "lat",
+                          "lon",
+                          "name",
+                          "used_at"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "addresses"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List your addresses",
+        "tags": [
+          "Addresses"
+        ]
+      },
+      "post": {
+        "description": "Puts an address at the top of your list. One already there moves up and takes the new name. Past 30, the one unused longest goes.",
+        "operationId": "post_api_addresses",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "lat": {
+                    "maximum": 90,
+                    "minimum": -90,
+                    "type": "number"
+                  },
+                  "lon": {
+                    "maximum": 180,
+                    "minimum": -180,
+                    "type": "number"
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "lat",
+                  "lon",
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "lat": {
+                      "type": "number"
+                    },
+                    "lon": {
+                      "type": "number"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "used_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "lat",
+                    "lon",
+                    "name",
+                    "used_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Saved"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Save an address",
+        "tags": [
+          "Addresses"
+        ]
+      }
+    },
+    "/api/addresses/{address_id}/delete": {
+      "post": {
+        "description": "Takes an address off your list. Saved drives keep theirs.",
+        "operationId": "post_api_addresses_address_id_delete",
+        "parameters": [
+          {
+            "description": "The address's id, from GET /api/addresses (addresses_list over MCP).",
+            "in": "path",
+            "name": "address_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Delete an address",
+        "tags": [
+          "Addresses"
+        ]
+      }
+    },
     "/api/admin/files": {
       "get": {
         "description": "Every account's files, a page at a time, with whose each one is (user_id, user_name). next is the offset of the following page, or null on the last one.",
@@ -12418,7 +12683,7 @@
     },
     "/api/glare/check": {
       "post": {
-        "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there, how that changes with the time you leave, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted, nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.",
+        "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.",
         "operationId": "post_api_glare_check",
         "requestBody": {
           "content": {
@@ -12490,7 +12755,7 @@
                     "type": "string"
                   },
                   "with_line": {
-                    "description": "Also answer each route's line, for drawing it on a map.",
+                    "description": "Also answer each route's line, for drawing it on a map, and day_levels.",
                     "type": "boolean"
                   }
                 },
@@ -12510,6 +12775,13 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "clouds": {
+                      "description": "The forecast share of the sky under cloud where the drive starts, in percent, for each hour of the day. Empty without a forecast. The glare is for a clear sky all the same.",
+                      "items": {
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
                     "engine": {
                       "type": "string"
                     },
@@ -12525,6 +12797,54 @@
                         "properties": {
                           "arrives": {
                             "type": "string"
+                          },
+                          "day": {
+                            "description": "The times to avoid leaving on that whole day. Leaving at any other time has no glare, or under half a minute.",
+                            "items": {
+                              "properties": {
+                                "leave_from": {
+                                  "type": "string"
+                                },
+                                "leave_to": {
+                                  "type": "string"
+                                },
+                                "some_seconds": {
+                                  "type": "integer"
+                                },
+                                "strong_from": {
+                                  "description": "The first of them with strong glare. Empty when none has it.",
+                                  "type": "string"
+                                },
+                                "strong_seconds": {
+                                  "description": "At the worst time.",
+                                  "type": "integer"
+                                },
+                                "strong_to": {
+                                  "type": "string"
+                                },
+                                "worst_at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "leave_from",
+                                "leave_to",
+                                "some_seconds",
+                                "strong_from",
+                                "strong_seconds",
+                                "strong_to",
+                                "worst_at"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "day_levels": {
+                            "description": "Empty unless with_line. The same route left at every 5 minutes of the day, from 00:00: one digit for each piece of line, 0 none, 1 some, 2 strong.",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
                           },
                           "leave_times": {
                             "description": "The same route left up to 3 hours earlier or later, every 15 minutes.",
@@ -12622,6 +12942,10 @@
                                   ],
                                   "type": "string"
                                 },
+                                "strong_seconds": {
+                                  "description": "How long of it the glare is strong.",
+                                  "type": "integer"
+                                },
                                 "sun_direction": {
                                   "type": "number"
                                 },
@@ -12636,6 +12960,7 @@
                                 "ends",
                                 "heading",
                                 "level",
+                                "strong_seconds",
                                 "sun_direction",
                                 "sun_height"
                               ],
@@ -12672,6 +12997,8 @@
                         },
                         "required": [
                           "arrives",
+                          "day",
+                          "day_levels",
                           "leave_times",
                           "line",
                           "meters",
@@ -12690,6 +13017,7 @@
                     }
                   },
                   "required": [
+                    "clouds",
                     "engine",
                     "engine_name",
                     "leaves",
@@ -20912,6 +21240,9 @@
     },
     {
       "name": "Monitoring"
+    },
+    {
+      "name": "Addresses"
     },
     {
       "name": "Drives"

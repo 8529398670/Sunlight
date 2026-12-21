@@ -1,6 +1,7 @@
 """Sun glare along a drive: when the sun is low and close to straight ahead.
 
-A route is cut into pieces of about a minute. Each has a time, a place and a
+A route is cut into pieces of about 20 seconds, short enough that a turn in
+town is not averaged into the street after it. Each has a time, a place and a
 heading, and its glare is the angle between straight ahead and the sun. The
 road is taken as level and the horizon as flat: hills, buildings, trees and
 clouds are not known here.
@@ -26,8 +27,8 @@ STRONG_DEGREES = 15.0
 SOME_DEGREES = 30.0
 NONE , SOME , STRONG = 0 , 1 , 2
 
-PIECE_SECONDS = 60.0
-# A drive longer than this many minutes gets longer pieces, not more.
+PIECE_SECONDS = 20.0
+# A drive longer than two hours gets longer pieces, not more.
 PIECES_MOST = 360
 # Points kept to draw one piece.
 PIECE_POINTS = 8
@@ -41,6 +42,13 @@ SKY_DEGREES_PER_SECOND = 360.98564736629 / 86400.0
 
 LEAVE_STEP_MINUTES = 15
 LEAVE_STEPS = 12
+
+# A whole day is worked out at every this many minutes of the clock.
+DAY_STEP_MINUTES = 5
+# Less glare than this is a glimpse at a turn, not a time to avoid.
+WINDOW_SECONDS = 30.0
+# Two spells of leaving times closer than this are one.
+WINDOW_GAP_MINUTES = 15
 
 Point = tuple[ float , float ]
 
@@ -72,7 +80,8 @@ class Seen:
 @dataclass
 class Stretch:
     """Glare without a real break. The sun and the heading are those where it
-    is closest to straight ahead."""
+    is closest to straight ahead. strong is how many seconds of it are, level
+    the worst there is."""
 
     start: float
     end: float
@@ -81,6 +90,7 @@ class Stretch:
     height: float
     direction: float
     angle: float
+    strong: float = 0.0
 
 
 def meters( a: Point , b: Point ) -> float:
@@ -224,6 +234,8 @@ def stretches( pieces: list[ Piece ] , suns: list[ Seen ] ) -> list[ Stretch ]:
                 last.heading , last.height , last.direction , last.angle = piece.heading , sun.height , sun.direction , sun.angle
         else:
             found.append( Stretch( piece.after , end , sun.level , piece.heading , sun.height , sun.direction , sun.angle ) )
+        if sun.level == STRONG:
+            found[ -1 ].strong += piece.seconds
     return found
 
 
@@ -238,6 +250,81 @@ def other_times( pieces: list[ Piece ] , leaving: datetime ) -> list[ tuple[ dat
     """The same drive left earlier and later: when, strong and some seconds."""
     moments = [ leaving + timedelta( minutes=LEAVE_STEP_MINUTES * step ) for step in range( -LEAVE_STEPS , LEAVE_STEPS + 1 ) ]
     return [ ( moment , *totals( pieces , seen( pieces , moment ) ) ) for moment in moments ]
+
+
+def whole_day( pieces: list[ Piece ] , day: date , zone: ZoneInfo ) -> list[ str ]:
+    """The same drive left at every DAY_STEP_MINUTES of a day: for each, one
+    digit a piece, its level. The same sums as seen(), as vectors and with one
+    Sky for the day, because this is hundreds of drives."""
+    clock = range( 0 , 24 * 60 , DAY_STEP_MINUTES )
+    if not pieces:
+        return [ "" for _ in clock ]
+    begins = leaving_at( day , 0 , zone )
+    middle = pieces[ len( pieces ) // 2 ]
+    sky = Sky( begins , 86400.0 + pieces[ -1 ].after + pieces[ -1 ].seconds , middle.lat , middle.lon )
+    horizon = math.sin( math.radians( HORIZON_DEGREES ) )
+    strong , some = math.cos( math.radians( STRONG_DEGREES ) ) , math.cos( math.radians( SOME_DEGREES ) )
+    sin , cos , radians = math.sin , math.cos , math.radians
+    ready = [
+        ( each.after + each.seconds / 2 , each.lon , sin( radians( each.lat ) ) , cos( radians( each.lat ) ) , sin( radians( each.heading ) ) , cos( radians( each.heading ) ) )
+        for each in pieces
+    ]
+    rows = []
+    for minutes in clock:
+        later = ( leaving_at( day , minutes , zone ) - begins ).total_seconds()
+        up = radians( sky.up + sky.up_rate * later )
+        sin_up , cos_up = sin( up ) , cos( up )
+        levels = []
+        for after , lon , sin_lat , cos_lat , sin_way , cos_way in ready:
+            moment = later + after
+            hour = radians( sky.turned + SKY_DEGREES_PER_SECOND * moment + lon - sky.across - sky.across_rate * moment )
+            west = cos_up * cos( hour )
+            if sin_lat * sin_up + cos_lat * west <= horizon:
+                levels.append( "0" )
+                continue
+            ahead = ( sin_up * cos_lat - west * sin_lat ) * cos_way - cos_up * sin( hour ) * sin_way
+            levels.append( "2" if ahead >= strong else "1" if ahead >= some else "0" )
+        rows.append( "".join( levels ) )
+    return rows
+
+
+@dataclass
+class Window:
+    """Leaving times with glare, in minutes of the clock, both ends included.
+    The strong ones among them are strong_first to strong_last, or None. The
+    seconds are those of the worst time."""
+
+    first: int
+    last: int
+    strong_first: int | None
+    strong_last: int | None
+    worst: int
+    strong: float
+    some: float
+
+
+def windows( pieces: list[ Piece ] , rows: list[ str ] ) -> list[ Window ]:
+    """What whole_day says, as the spells of leaving times to avoid."""
+    found: list[ Window ] = []
+    if not pieces:
+        return found
+    each = pieces[ 0 ].seconds
+    for index , levels in enumerate( rows ):
+        minutes = index * DAY_STEP_MINUTES
+        strong , some = levels.count( "2" ) * each , levels.count( "1" ) * each
+        # A drive shorter than that glimpse counts when half of it has glare.
+        if strong + some < min( WINDOW_SECONDS , each * len( pieces ) / 2 ):
+            continue
+        if not found or minutes - found[ -1 ].last > WINDOW_GAP_MINUTES:
+            found.append( Window( minutes , minutes , None , None , minutes , strong , some ) )
+        window = found[ -1 ]
+        window.last = minutes
+        if strong > 0:
+            window.strong_first = minutes if window.strong_first is None else window.strong_first
+            window.strong_last = minutes
+        if strong * 2 + some > window.strong * 2 + window.some:
+            window.worst , window.strong , window.some = minutes , strong , some
+    return found
 
 
 def whole_year( pieces: list[ Piece ] , day: date , minutes: int , zone: ZoneInfo ) -> list[ tuple[ date , int , int ] ]:

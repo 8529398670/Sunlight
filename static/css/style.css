@@ -954,6 +954,19 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .glare-bar:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 1px; }
 .glare-bar-some { background: var(--glare-some); }
 .glare-bar-strong { background: var(--glare-strong); }
+.glare-bars-day .glare-bar { padding: 0; }
+/* The day's glare under the slider. A slider's thumb (1rem) stops half its
+   width short of either end, so this does too. */
+.glare-strip { display: block; width: calc(100% - 1rem); height: 0.75rem; margin-inline: 0.5rem; border-radius: var(--app-radius-sm); }
+.glare-hours { position: relative; height: 1.5rem; margin-inline: 0.5rem; }
+.glare-hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.glare-hours span:first-child { transform: none; }
+.glare-hours span:last-child { transform: translateX(-100%); }
+/* Addresses used before, over what is under the field so nothing moves. */
+.glare-end { position: relative; }
+.glare-recent { position: absolute; top: 100%; inset-inline: 0; z-index: 20; max-height: 20rem; overflow-y: auto; background: var(--app-surface); }
+.glare-recent-row { padding: 0; }
+.glare-recent-row > button:first-child { flex: 1 1 auto; min-width: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 
 /* Drawings: the sun compass and the solar system. */
 .sun-compass, .solar-svg { display: block; width: 100%; max-height: 26rem; margin-inline: auto; }

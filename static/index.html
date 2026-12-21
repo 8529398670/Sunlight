@@ -618,7 +618,7 @@
         </section>
 
         <!-- When the sun is in the driver's eyes on a drive (js/glare.js). -->
-        <section class="view view-wide" data-view="glare" data-path="/glare" id="glare-panel" hidden>
+        <section class="view view-wide" data-view="glare" data-path="/glare" data-item-path="/glare" id="glare-panel" hidden>
           <h2 class="view-title" data-i18n="glare.heading"></h2>
           <p class="view-description" data-i18n="glare.description"></p>
           <section class="card">
@@ -627,32 +627,39 @@
                 <div class="row g-3">
                 <div class="col-lg-6">
                   <label for="glare-start" class="form-label" data-i18n="glare.start_label"></label>
-                  <div class="input-group">
+                  <div class="input-group glare-end">
                     <input id="glare-start" class="form-control" type="text" maxlength="200" required data-no-track data-i18n-attr="placeholder:glare.placeholder" />
                     <button id="glare-start-search" type="button" class="btn btn-outline-secondary" data-i18n="glare.search" data-i18n-attr="aria-label:glare.start_search"></button>
+                    <div id="glare-start-recent" class="glare-recent list-group shadow" role="group" data-i18n-attr="aria-label:glare.recent" hidden></div>
                   </div>
                   <button id="glare-here" type="button" class="btn btn-sm btn-outline-secondary mt-2" hidden></button>
                   <div id="glare-start-results" class="mt-2" aria-live="polite"></div>
                 </div>
                 <div class="col-lg-6">
                   <label for="glare-end" class="form-label" data-i18n="glare.end_label"></label>
-                  <div class="input-group">
+                  <div class="input-group glare-end">
                     <input id="glare-end" class="form-control" type="text" maxlength="200" required data-no-track data-i18n-attr="placeholder:glare.placeholder" />
                     <button id="glare-end-search" type="button" class="btn btn-outline-secondary" data-i18n="glare.search" data-i18n-attr="aria-label:glare.end_search"></button>
+                    <div id="glare-end-recent" class="glare-recent list-group shadow" role="group" data-i18n-attr="aria-label:glare.recent" hidden></div>
                   </div>
                   <div id="glare-end-results" class="mt-2" aria-live="polite"></div>
                 </div>
-                <div class="col-sm-4">
+                <div class="col-sm-6">
                   <label for="glare-date" class="form-label" data-i18n="glare.date_label"></label>
                   <input id="glare-date" class="form-control" type="date" min="1970-01-01" max="2100-12-31" required />
                 </div>
-                <div class="col-sm-4">
-                  <label for="glare-time" class="form-label" data-i18n="glare.time_label"></label>
-                  <input id="glare-time" class="form-control" type="time" required />
-                </div>
-                <div class="col-sm-4">
+                <div class="col-sm-6">
                   <label for="glare-engine" class="form-label" data-i18n="glare.engine_label"></label>
                   <select id="glare-engine" class="form-select"></select>
+                </div>
+                <div class="col-12">
+                  <div class="d-flex align-items-center gap-2 mb-1">
+                    <label for="glare-slider" class="form-label mb-0" data-i18n="glare.time_label"></label>
+                    <input id="glare-time" class="form-control w-auto" type="time" required data-i18n-attr="aria-label:glare.time_exact" />
+                  </div>
+                  <input id="glare-slider" class="form-range d-block" type="range" min="0" max="1435" step="5" />
+                  <canvas id="glare-strip" class="glare-strip" width="288" height="1" aria-hidden="true" hidden></canvas>
+                  <div id="glare-hours" class="glare-hours small text-body-secondary" aria-hidden="true"></div>
                 </div>
                 </div>
                 <p id="glare-no-service" class="alert alert-warning mt-3 mb-0" data-i18n="glare.no_service" hidden></p>
@@ -677,7 +684,18 @@
               <div class="card-body" aria-live="polite">
                 <h3 id="glare-headline" class="card-title"></h3>
                 <p id="glare-when" class="mb-2"></p>
+                <p id="glare-clouds" class="mb-2" hidden></p>
                 <p class="form-text mb-0" data-i18n="glare.not_counted"></p>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-body">
+                <h3 id="glare-day-heading" class="card-title"></h3>
+                <p id="glare-times-best" class="card-text"></p>
+                <div id="glare-windows" class="list-group mb-3"></div>
+                <div id="glare-times" class="glare-bars glare-bars-day" role="group" aria-labelledby="glare-day-heading"></div>
+                <div id="glare-times-ends" class="d-flex justify-content-between small text-body-secondary" aria-hidden="true"></div>
+                <p id="glare-times-note" class="fw-semibold mt-2 mb-0"></p>
               </div>
             </section>
             <section id="glare-routes-card" class="card" hidden>
@@ -730,15 +748,6 @@
                     <tbody></tbody>
                   </table>
                 </div>
-              </div>
-            </section>
-            <section class="card">
-              <div class="card-body">
-                <h3 class="card-title" data-i18n="glare.times_heading"></h3>
-                <p id="glare-times-best" class="card-text"></p>
-                <div id="glare-times" class="glare-bars" role="group" data-i18n-attr="aria-label:glare.times_heading"></div>
-                <div id="glare-times-ends" class="d-flex justify-content-between small text-body-secondary" aria-hidden="true"></div>
-                <p id="glare-times-note" class="fw-semibold mt-2 mb-0"></p>
               </div>
             </section>
             <section class="card">

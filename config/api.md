@@ -17,6 +17,7 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 - [Owner](#owner)
 - [Webhooks](#webhooks)
 - [Monitoring](#monitoring)
+- [Addresses](#addresses)
 - [Drives](#drives)
 - [Glare](#glare)
 - [Instances](#instances)
@@ -4500,6 +4501,98 @@ Prometheus metrics
 
 Text, as `text/plain`.
 
+## Addresses
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| GET | [`/api/addresses`](#get-apiaddresses) | List your addresses | browser session or API key, anyone signed in |
+| POST | [`/api/addresses`](#post-apiaddresses) | Save an address | browser session or API key, anyone signed in |
+| POST | [`/api/addresses/{address_id}/delete`](#post-apiaddressesaddress_iddelete) | Delete an address | browser session or API key, anyone signed in |
+
+### GET /api/addresses
+
+List your addresses
+
+The addresses you used for a drive before, the last one used first.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`addresses_list`](mcp.md#addresses_list) |
+| Errors | 401, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `addresses` | array of object | yes |  | The last one used first, up to 30. |
+| `addresses[].id` | string | yes |  |  |
+| `addresses[].lat` | number | yes |  |  |
+| `addresses[].lon` | number | yes |  |  |
+| `addresses[].name` | string | yes |  |  |
+| `addresses[].used_at` | string (date-time) | yes |  |  |
+
+### POST /api/addresses
+
+Save an address
+
+Puts an address at the top of your list. One already there moves up and takes the new name. Past 30, the one unused longest goes.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`addresses_save`](mcp.md#addresses_save) |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `lat` | number | yes | -90 to 90 |  |
+| `lon` | number | yes | -180 to 180 |  |
+| `name` | string | yes | 1 to 200 characters |  |
+
+**Reply 201**: Saved
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+| `lat` | number | yes |  |  |
+| `lon` | number | yes |  |  |
+| `name` | string | yes |  |  |
+| `used_at` | string (date-time) | yes |  |  |
+
+### POST /api/addresses/{address_id}/delete
+
+Delete an address
+
+Takes an address off your list. Saved drives keep theirs.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`addresses_delete`](mcp.md#addresses_delete) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `address_id` | path | string | yes |  | The address's id, from GET /api/addresses (addresses_list over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ## Drives
 
 | Method | Path | Summary | Who may call |
@@ -4776,7 +4869,7 @@ Puts back a drive you deleted in the last ten minutes.
 
 Check a drive for sun glare
 
-Plans the drive and says when the sun will be in the driver's eyes on each way there, how that changes with the time you leave, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted, nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.
+Plans the drive and says when the sun will be in the driver's eyes on each way there, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.
 
 |  |  |
 |---|---|
@@ -4799,17 +4892,27 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `start.lat` | number | yes | -90 to 90 |  |
 | `start.lon` | number | yes | -180 to 180 |  |
 | `timezone` | string | no | at most 64 characters | The start's time zone, such as America/New_York. Left out, it is looked up. |
-| `with_line` | boolean | no |  | Also answer each route's line, for drawing it on a map. |
+| `with_line` | boolean | no |  | Also answer each route's line, for drawing it on a map, and day_levels. |
 
 **Reply 200**: Success
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `clouds` | array of integer | yes |  | The forecast share of the sky under cloud where the drive starts, in percent, for each hour of the day. Empty without a forecast. The glare is for a clear sky all the same. |
 | `engine` | string | yes |  |  |
 | `engine_name` | string | yes |  |  |
 | `leaves` | string | yes |  |  |
 | `routes` | array of object | yes |  | The service's own order, best first: one, or up to three. |
 | `routes[].arrives` | string | yes |  |  |
+| `routes[].day` | array of object | yes |  | The times to avoid leaving on that whole day. Leaving at any other time has no glare, or under half a minute. |
+| `routes[].day[].leave_from` | string | yes |  |  |
+| `routes[].day[].leave_to` | string | yes |  |  |
+| `routes[].day[].some_seconds` | integer | yes |  |  |
+| `routes[].day[].strong_from` | string | yes |  | The first of them with strong glare. Empty when none has it. |
+| `routes[].day[].strong_seconds` | integer | yes |  | At the worst time. |
+| `routes[].day[].strong_to` | string | yes |  |  |
+| `routes[].day[].worst_at` | string | yes |  |  |
+| `routes[].day_levels` | array of string | yes |  | Empty unless with_line. The same route left at every 5 minutes of the day, from 00:00: one digit for each piece of line, 0 none, 1 some, 2 strong. |
 | `routes[].leave_times` | array of object | yes |  | The same route left up to 3 hours earlier or later, every 15 minutes. |
 | `routes[].leave_times[].leave_at` | string | yes |  |  |
 | `routes[].leave_times[].some_seconds` | integer | yes |  |  |
@@ -4826,6 +4929,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `routes[].stretches[].ends` | string | yes |  |  |
 | `routes[].stretches[].heading` | number | yes |  | The way you drive, in degrees clockwise from north. |
 | `routes[].stretches[].level` | string | yes | one of `some`, `strong` | strong: the sun within 15 degrees of straight ahead at its worst. some: within 30. |
+| `routes[].stretches[].strong_seconds` | integer | yes |  | How long of it the glare is strong. |
 | `routes[].stretches[].sun_direction` | number | yes |  |  |
 | `routes[].stretches[].sun_height` | number | yes |  | Degrees above the horizon. |
 | `routes[].strong_seconds` | integer | yes |  |  |

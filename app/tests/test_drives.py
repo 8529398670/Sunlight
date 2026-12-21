@@ -7,12 +7,14 @@ import contextlib
 import io
 import json
 import unittest
+from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs , urlsplit
 
 from app.core import geocode , outbound
 from app.core.db import BUCKET_DRIVES
-from app.models import drives , users
+from app.core.static_files import StaticServer
+from app.models import addresses , drives , users
 from app.roads.providers.base import Candidate , ProviderError
 from app.tests.route_support import RoutesTestCase
 
@@ -34,6 +36,7 @@ class Check( RoutesTestCase ):
         super().setUp()
         self.fetch = self.patch( "app.roads.access.cached_fetch" , side_effect=west )
         self.zone = self.patch( "app.core.geocode.timezone_at" , return_value="America/New_York" )
+        self.clouds = self.patch( "app.core.geocode.clouds_on" , return_value=[ 50 ] * 24 )
 
     def patch( self , name: str , **options: object ) -> mock.Mock:
         patcher = mock.patch( name , **options )
@@ -58,10 +61,25 @@ class Check( RoutesTestCase ):
         self.assertEqual( there[ "leave_times" ][ 12 ][ "leave_at" ] , reply[ "leaves" ] )
         self.assertEqual( there[ "leave_times" ][ 12 ][ "strong_seconds" ] , there[ "strong_seconds" ] )
         self.assertIn( { "date": "2026-09-22" , "strong_seconds": there[ "strong_seconds" ] , "some_seconds": there[ "some_seconds" ] } , there[ "year" ] )
-        self.assertEqual( len( there[ "line" ] ) , 30 )
+        self.assertEqual( len( there[ "line" ] ) , 90 )
+        self.assertEqual( [ len( levels ) for levels in there[ "day_levels" ] ] , [ 90 ] * 288 )
+        self.assertEqual( len( there[ "day" ] ) , 1 )
+        self.assertTrue( there[ "day" ][ 0 ][ "leave_from" ] < there[ "day" ][ 0 ][ "strong_from" ] < reply[ "leaves" ] )
+        # Driving back is into the sunrise.
+        self.assertIn( "T07:" , back[ "day" ][ 0 ][ "worst_at" ] )
+
+    def test_clouds_are_only_asked_for_when_forecast( self ) -> None:
+        self.assertEqual( self.check( date="2001-09-22" )[ 1 ][ "clouds" ] , [] )
+        self.clouds.assert_not_called()
+        self.assertEqual( self.check( date="" )[ 1 ][ "clouds" ] , [ 50 ] * 24 )
+        self.clouds.side_effect = outbound.FetchError( "down" )
+        with contextlib.redirect_stdout( io.StringIO() ):
+            status , reply = self.check( date="" )
+        self.assertEqual( ( status , reply[ "clouds" ] ) , ( 200 , [] ) )
 
     def test_the_line_is_left_out_unless_asked_for( self ) -> None:
-        self.assertEqual( self.check()[ 1 ][ "routes" ][ 0 ][ "line" ] , [] )
+        route = self.check()[ 1 ][ "routes" ][ 0 ]
+        self.assertEqual( ( route[ "line" ] , route[ "day_levels" ] ) , ( [] , [] ) )
 
     def test_a_known_time_zone_is_not_looked_up( self ) -> None:
         status , reply = self.check( timezone="Europe/London" )
@@ -212,6 +230,57 @@ class Addresses( RoutesTestCase ):
             geocode.timezone_at( 48.86 , 2.31 )
         fetch.assert_called_once()
         self.assertIn( "latitude=48.9&longitude=2.3&" , fetch.call_args[ 0 ][ 1 ] )
+
+
+    def test_the_cloud_forecast( self ) -> None:
+        geocode._clouds.clear()
+        hours = [ hour for hour in range( 24 ) if hour != 2 ]
+        body = json.dumps( { "hourly": { "time": [ f"2026-03-08T{hour:02d}:00" for hour in hours ] , "cloud_cover": hours } } )
+        with mock.patch.object( outbound , "fetch" , return_value=( body , "" ) ) as fetch:
+            for _ in range( 2 ):
+                found = geocode.clouds_on( 40.12345 , -83.0 , "2026-03-08" , "America/New_York" )
+        self.assertEqual( found , [ 0 , 1 , 1 , *range( 3 , 24 ) ] )
+        fetch.assert_called_once()
+        self.assertIn( "latitude=40.1&" , fetch.call_args[ 0 ][ 1 ] )
+        with mock.patch.object( outbound , "fetch" , return_value=( "{}" , "" ) ) , self.assertRaises( outbound.FetchError ):
+            geocode.clouds_on( 1 , 2 , "2026-03-08" , "America/New_York" )
+
+
+class UsedAddresses( RoutesTestCase ):
+    def save( self , name: str , lat: float , key: str = "" ) -> tuple[ int , dict ]:
+        return self.call( "POST" , "/api/addresses" , key=key or self.user_key , body={ "name": name , "lat": lat , "lon": 5.0 } )
+
+    def names( self , key: str = "" ) -> list[ str ]:
+        return [ each[ "name" ] for each in self.call( "GET" , "/api/addresses" , key=key or self.user_key )[ 1 ][ "addresses" ] ]
+
+    def test_the_last_one_used_comes_first_and_none_twice( self ) -> None:
+        for name , lat in ( ( "Home" , 1 ) , ( "Work" , 2 ) , ( "Home again" , 1.00001 ) ):
+            self.assertEqual( self.save( name , lat )[ 0 ] , 201 )
+        self.assertEqual( self.names() , [ "Home again" , "Work" ] )
+        with mock.patch.object( addresses , "ADDRESSES_MOST" , 2 ):
+            self.save( "Gym" , 3 )
+        self.assertEqual( self.names() , [ "Gym" , "Home again" ] )
+        self.assertEqual( self.save( "  " , 4 )[ 0 ] , 400 )
+
+    def test_they_are_their_owners_alone( self ) -> None:
+        theirs = addresses.save_address( self.store , self.user.id , "Theirs" , 1 , 2 )
+        self.assertEqual( self.names( self.admin_key ) , [] )
+        self.assertEqual( self.call( "POST" , f"/api/addresses/{theirs.id}/delete" , key=self.admin_key , body={} )[ 0 ] , 404 )
+        self.assertEqual( len( addresses.list_addresses( self.store , self.user.id ) ) , 1 )
+        mine = self.save( "Home" , 1 )[ 1 ]
+        self.assertEqual( self.call( "POST" , f"/api/addresses/{mine[ 'id' ]}/delete" , key=self.user_key , body={} )[ 0 ] , 200 )
+        self.assertEqual( self.names() , [] )
+
+
+class DriveLinks( unittest.TestCase ):
+    def test_only_a_screen_that_opens_things_by_id_has_them( self ) -> None:
+        server = StaticServer( Path( __file__ ).resolve().parents[ 2 ] / "static" )
+        for page , wanted in {
+            "glare": True , "glare/aB3_-xyz12345678": True , "glare/x": False , "glare/aB3xyz12345678/more": False ,
+            "today/aB3xyz12345678": False , "aB3xyz12345678": False , "glare/": False ,
+        }.items():
+            with self.subTest( page ):
+                self.assertEqual( server.is_screen( page ) , wanted )
 
 
 class Saved( RoutesTestCase ):

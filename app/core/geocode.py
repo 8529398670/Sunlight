@@ -282,6 +282,37 @@ def timezone_at( lat: float , lon: float ) -> str:
     return zone
 
 
+CLOUDS_KEPT_SECONDS = 60 * 60
+# How far ahead Open-Meteo's forecast reaches, counting today.
+CLOUD_DAYS = 16
+_clouds: dict[ tuple[ float , float , str , str ] , tuple[ float , list[ int ] ] ] = {}
+
+
+def clouds_on( lat: float , lon: float , day: str , zone: str ) -> list[ int ]:
+    """How much of the sky is forecast to be cloud, in percent, for each hour
+    of a day on that zone's clock: 24, or none without a forecast. The point
+    is rounded as for timezone_at."""
+    key = ( round( lat , 1 ) , round( lon , 1 ) , day , zone )
+    with _zones_lock:
+        until , held = _clouds.get( key , ( 0.0 , [] ) )
+    if time.monotonic() < until:
+        return held
+    query = { "latitude": key[ 0 ] , "longitude": key[ 1 ] , "hourly": "cloud_cover" , "timezone": zone , "start_date": day , "end_date": day }
+    body , _ = outbound.fetch( ZONE_HOST , "/v1/forecast?" + urlencode( query ) )
+    try:
+        hourly = json.loads( body )[ "hourly" ]
+        by_hour = { int( str( at )[ 11:13 ] ): round( float( cover ) ) for at , cover in zip( hourly[ "time" ] , hourly[ "cloud_cover" ] ) if cover is not None }
+    except ( ValueError , KeyError , TypeError ):
+        raise outbound.FetchError( f"{ZONE_HOST} sent something unreadable" ) from None
+    # An hour the clocks skip has no forecast of its own: the one before it.
+    found = [ by_hour.get( hour , by_hour.get( hour - 1 , 0 ) ) for hour in range( 24 ) ] if len( by_hour ) >= 23 else []
+    with _zones_lock:
+        if len( _clouds ) >= ZONES_MOST:
+            _clouds.clear()
+        _clouds[ key ] = ( time.monotonic() + CLOUDS_KEPT_SECONDS , found )
+    return found
+
+
 # What people type after the comma for a US state.
 STATES = {
     "alabama": "al" , "alaska": "ak" , "arizona": "az" , "arkansas": "ar" , "california": "ca" , "colorado": "co" ,

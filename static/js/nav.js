@@ -7,6 +7,10 @@
 // declares (static_files.py / static.go read them), so a reload works and
 // any other path is still a real 404.
 //
+// A screen that opens one thing by its id says so with data-item-path: with
+// "/glare", /glare/<id> is that screen too, and the screen reads the id with
+// Nav.item() when it hears "nav".
+//
 // A card can have a path too (/account/two-factor): that opens the screen it
 // is on and scrolls to it. Links from before screens had paths (#users,
 // #two-factor) are turned into their path on load, so old bookmarks work.
@@ -103,11 +107,31 @@ const Nav = {
   // The screen (and card, if the path names one) a path opens, when this user
   // has that screen and the card is showing. null for anything else.
   find( path ) {
-    const node = Dom.all( "[data-path]" ).find( ( each ) => each.getAttribute( "data-path" ) === path );
+    const node = Dom.all( "[data-path]" ).find( ( each ) => each.getAttribute( "data-path" ) === path )
+      || Dom.all( "[data-item-path]" ).find( ( each ) => this.itemOf( each , path ) );
     const view = node && node.closest( ".view" );
     if ( !view || !this.available( view.getAttribute( "data-view" ) ) ) return null;
     if ( node !== view && node.hidden ) return null;
     return { name: view.getAttribute( "data-view" ) , card: node === view ? null : node };
+  },
+
+  // The id in path, when view opens things by id and path names one.
+  itemOf( view , path ) {
+    const parent = view.getAttribute( "data-item-path" ) + "/";
+    const id = path.startsWith( parent ) ? path.slice( parent.length ) : "";
+    return /^[A-Za-z0-9_-]{8,40}$/.test( id ) ? id : "";
+  },
+
+  // The id the address bar names on the screen showing, or "".
+  item() {
+    const view = document.querySelector( '.view[data-view="' + this.current() + '"][data-item-path]' );
+    return view ? this.itemOf( view , this.clean( window.location.pathname ) ) : "";
+  },
+
+  // Puts an id in the address bar, or takes it out, without going anywhere.
+  setItem( name , id ) {
+    const path = this.pathOf( name ) + ( id ? "/" + id : "" );
+    if ( this.current() === name && path !== this.clean( window.location.pathname ) ) window.history.replaceState( null , "" , path );
   },
 
   // A path naming a screen this user does not have (an admin link opened by a

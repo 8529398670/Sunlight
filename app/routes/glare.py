@@ -6,6 +6,7 @@ be kept by every log on the way."""
 from __future__ import annotations
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date as Date
 from datetime import datetime , timedelta , timezone
 from typing import Annotated , Literal
@@ -111,7 +112,7 @@ class CheckGlare( RequestType ):
     leave: Annotated[ ClockTime , Meta( description="When you leave, as HH:MM where the drive starts. Left out, now." ) ] = ""
     engine: EngineChoice = DEFAULT_ENGINE
     timezone: Annotated[ str , Meta( max_length=64 , description="The start's time zone, such as America/New_York. Left out, it is looked up." ) ] = ""
-    with_line: Annotated[ bool , Meta( description="Also answer each route's line, for drawing it on a map." ) ] = False
+    with_line: Annotated[ bool , Meta( description="Also answer each route's line, for drawing it on a map, and day_levels." ) ] = False
 
 
 class GlareStretch( Reply ):
@@ -120,6 +121,7 @@ class GlareStretch( Reply ):
     begins: str
     ends: str
     level: Annotated[ Literal[ "some" , "strong" ] , Meta( description="strong: the sun within 15 degrees of straight ahead at its worst. some: within 30." ) ]
+    strong_seconds: Annotated[ int , Meta( description="How long of it the glare is strong." ) ]
     heading: Annotated[ float , Meta( description="The way you drive, in degrees clockwise from north." ) ]
     sun_direction: float
     sun_height: Annotated[ float , Meta( description="Degrees above the horizon." ) ]
@@ -138,6 +140,18 @@ class GlareOnDay( Reply ):
     some_seconds: int
 
 
+class GlareWindow( Reply ):
+    """Times are those of leaving."""
+
+    leave_from: str
+    leave_to: str
+    strong_from: Annotated[ str , Meta( description="The first of them with strong glare. Empty when none has it." ) ]
+    strong_to: str
+    worst_at: str
+    strong_seconds: Annotated[ int , Meta( description="At the worst time." ) ]
+    some_seconds: int
+
+
 class GlareLine( Reply ):
     level: Literal[ "none" , "some" , "strong" ]
     points: Annotated[ list[ tuple[ float , float ] ] , Meta( description="Latitude and longitude, in the order driven." ) ]
@@ -151,6 +165,8 @@ class GlareRoute( Reply ):
     some_seconds: int
     stretches: list[ GlareStretch ]
     leave_times: Annotated[ list[ GlareAtTime ] , Meta( description="The same route left up to 3 hours earlier or later, every 15 minutes." ) ]
+    day: Annotated[ list[ GlareWindow ] , Meta( description="The times to avoid leaving on that whole day. Leaving at any other time has no glare, or under half a minute." ) ]
+    day_levels: Annotated[ list[ str ] , Meta( description="Empty unless with_line. The same route left at every 5 minutes of the day, from 00:00: one digit for each piece of line, 0 none, 1 some, 2 strong." ) ]
     year: Annotated[ list[ GlareOnDay ] , Meta( description="The same route, clock time and weekday, every week of the year." ) ]
     line: Annotated[ list[ GlareLine ] , Meta( description="Empty unless with_line." ) ]
 
@@ -162,6 +178,7 @@ class CheckGlareReply( Reply ):
     timezone: str
     engine: str
     engine_name: str
+    clouds: Annotated[ list[ int ] , Meta( description="The forecast share of the sky under cloud where the drive starts, in percent, for each hour of the day. Empty without a forecast. The glare is for a clear sky all the same." ) ]
     routes: Annotated[ list[ GlareRoute ] , Meta( description="The service's own order, best first: one, or up to three." ) ]
 
 
@@ -178,6 +195,18 @@ def _zone( body: CheckGlare ) -> str:
     if not places.known_timezone( found ):
         raise Refused( 409 , "the time zone search did not answer; try again in a moment" )
     return found
+
+
+def _clouds( body: CheckGlare , day: Date , zone: ZoneInfo ) -> list[ int ]:
+    """None for a day the forecast does not reach. The answer is worth having
+    without them, so a forecast that fails is only logged."""
+    if not 0 <= ( day - datetime.now( zone ).date() ).days < geocode.CLOUD_DAYS:
+        return []
+    try:
+        return geocode.clouds_on( body.start.lat , body.start.lon , day.isoformat() , zone.key )
+    except outbound.FetchError as error:
+        print( f"[glare] {error}" , flush=True )
+        return []
 
 
 def _candidates( request: Request , body: CheckGlare , leaving: datetime ) -> list[ Candidate ]:
@@ -202,6 +231,10 @@ def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zo
     pieces = glare.cut( found.coords , found.times , found.seconds )
     suns = glare.seen( pieces , leaving )
     strong , some = glare.totals( pieces , suns )
+    rows = glare.whole_day( pieces , day , zone )
+
+    def clock( at: int | None ) -> str:
+        return "" if at is None else glare.leaving_at( day , at , zone ).astimezone( zone ).isoformat( timespec="seconds" )
 
     def local( after: float ) -> str:
         return ( leaving + timedelta( seconds=round( after ) ) ).astimezone( zone ).isoformat( timespec="seconds" )
@@ -214,7 +247,7 @@ def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zo
         some_seconds=some ,
         stretches=[
             GlareStretch(
-                begins=local( each.start ) , ends=local( each.end ) , level="strong" if each.level == glare.STRONG else "some" ,
+                begins=local( each.start ) , ends=local( each.end ) , level="strong" if each.level == glare.STRONG else "some" , strong_seconds=round( each.strong ) ,
                 heading=round( each.heading , 1 ) , sun_direction=round( each.direction , 1 ) , sun_height=round( each.height , 1 ) , angle=round( each.angle , 1 ) ,
             )
             for each in glare.stretches( pieces , suns )
@@ -223,6 +256,14 @@ def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zo
             GlareAtTime( leave_at=at.astimezone( zone ).isoformat( timespec="seconds" ) , strong_seconds=strongly , some_seconds=partly )
             for at , strongly , partly in glare.other_times( pieces , leaving )
         ] ,
+        day=[
+            GlareWindow(
+                leave_from=clock( each.first ) , leave_to=clock( each.last ) , strong_from=clock( each.strong_first ) , strong_to=clock( each.strong_last ) ,
+                worst_at=clock( each.worst ) , strong_seconds=round( each.strong ) , some_seconds=round( each.some ) ,
+            )
+            for each in glare.windows( pieces , rows )
+        ] ,
+        day_levels=rows if with_line else [] ,
         year=[ GlareOnDay( date=each.isoformat() , strong_seconds=strongly , some_seconds=partly ) for each , strongly , partly in glare.whole_year( pieces , day , minutes , zone ) ] ,
         line=[
             GlareLine( level=LEVELS[ sun.level ] , points=[ ( round( lat , 5 ) , round( lon , 5 ) ) for lat , lon in piece.line ] )
@@ -234,9 +275,9 @@ def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zo
 @route(
     "POST /api/glare/check" , summary="Check a drive for sun glare" ,
     tag="Glare" , errors=( 409 , ) ,
-    description="Plans the drive and says when the sun will be in the driver's eyes on each way there, how that changes "
-    "with the time you leave, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and "
-    "clouds are not counted, nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service." ,
+    description="Plans the drive and says when the sun will be in the driver's eyes on each way there, which times of the "
+    "day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and "
+    "clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service." ,
     mcp="glare_check" , read_only=True ,
 )
 def check_glare( request: Request , body: CheckGlare ) -> CheckGlareReply:
@@ -255,11 +296,14 @@ def check_glare( request: Request , body: CheckGlare ) -> CheckGlareReply:
         raise Refused( 400 , f"the year must be {FIRST_YEAR} to {LAST_YEAR}" )
     minutes = minutes_of( body.leave ) if body.leave else now.hour * 60 + now.minute
     leaving = glare.leaving_at( day , minutes , zone )
-    found = _candidates( request , body , leaving )[ :ROUTES_MOST ]
+    with ThreadPoolExecutor( max_workers=1 ) as pool:
+        clouds = pool.submit( _clouds , body , day , zone )
+        found = _candidates( request , body , leaving )[ :ROUTES_MOST ]
     return CheckGlareReply(
         leaves=leaving.astimezone( zone ).isoformat( timespec="seconds" ) ,
         timezone=name ,
         engine=body.engine ,
         engine_name=ENGINES[ body.engine ].name ,
+        clouds=clouds.result() ,
         routes=[ _route( each , leaving , day , minutes , zone , body.with_line ) for each in found ] ,
     )

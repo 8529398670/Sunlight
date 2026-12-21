@@ -12,6 +12,9 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 
 | Tool | Route | Who | What |
 |---|---|---|---|
+| [`addresses_delete`](#addresses_delete) | [`POST /api/addresses/{address_id}/delete`](api.md#post-apiaddressesaddress_iddelete) | any key | Delete an address |
+| [`addresses_list`](#addresses_list) | [`GET /api/addresses`](api.md#get-apiaddresses) | any key | List your addresses |
+| [`addresses_save`](#addresses_save) | [`POST /api/addresses`](api.md#post-apiaddresses) | any key | Save an address |
 | [`admin_cancel_login_link`](#admin_cancel_login_link) | [`POST /api/admin/users/{user_id}/cancel-login-link`](api.md#post-apiadminusersuser_idcancel-login-link) | admin keys | Stop an account's login link working (admin) |
 | [`admin_cancel_login_link_bulk`](#admin_cancel_login_link_bulk) | [`POST /api/bulk/admin/users/cancel-login-link`](api.md#post-apibulkadminuserscancel-login-link) | admin keys | Stop an account's login link working, for many at once (admin) |
 | [`admin_copy_user_data`](#admin_copy_user_data) | [`POST /api/admin/users/{user_id}/copy-from`](api.md#post-apiadminusersuser_idcopy-from) | admin keys | Copy another account's data into this one (admin) |
@@ -104,6 +107,55 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`set_themes`](#set_themes) | [`POST /api/account/themes`](api.md#post-apiaccountthemes) | any key | Replace your own themes |
 | [`sun_times`](#sun_times) | [`GET /api/sun/times`](api.md#get-apisuntimes) | any key | Sun times at a place |
 | [`whoami`](#whoami) | [`GET /api/me`](api.md#get-apime) | any key | Who am I |
+
+## addresses_delete
+
+Takes an address off your list. Saved drives keep theirs. addresses_save puts it back.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/addresses/{address_id}/delete`](api.md#post-apiaddressesaddress_iddelete) |
+| Read only | no |
+| Destructive | yes |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `address_id` | string | yes |  | The address's id, from GET /api/addresses (addresses_list over MCP). |
+
+## addresses_list
+
+The addresses you used for a drive before, the last one used first. Pass one's lat and lon to glare_check.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/addresses`](api.md#get-apiaddresses) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+
+## addresses_save
+
+Puts an address at the top of your list. One already there moves up and takes the new name. Past 30, the one unused longest goes.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/addresses`](api.md#post-apiaddresses) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `lat` | number | yes | -90 to 90 |  |
+| `lon` | number | yes | -180 to 180 |  |
+| `name` | string | yes | 1 to 200 characters |  |
 
 ## admin_cancel_login_link
 
@@ -1286,7 +1338,7 @@ Reserve room for a file and get where to send it. The bytes do not go through MC
 
 ## glare_check
 
-Plans the drive and says when the sun will be in the driver's eyes on each way there, how that changes with the time you leave, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted, nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.
+Plans the drive and says when the sun will be in the driver's eyes on each way there, which times of the day to avoid leaving, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.
 
 |  |  |
 |---|---|
@@ -1308,7 +1360,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `start.lat` | number | yes | -90 to 90 |  |
 | `start.lon` | number | yes | -180 to 180 |  |
 | `timezone` | string | no | at most 64 characters | The start's time zone, such as America/New_York. Left out, it is looked up. |
-| `with_line` | boolean | no |  | Also answer each route's line, for drawing it on a map. |
+| `with_line` | boolean | no |  | Also answer each route's line, for drawing it on a map, and day_levels. |
 
 ## glare_search_address
 

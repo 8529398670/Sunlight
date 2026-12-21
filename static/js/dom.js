@@ -274,6 +274,28 @@ const Dom = {
     }
   },
 
+  // Copies text that is not on the page. Without navigator.clipboard (plain
+  // http) it goes through a field that is there for a moment.
+  async copyText( text , done ) {
+    try {
+      await navigator.clipboard.writeText( text );
+    } catch ( error ) {
+      const field = this.el( "textarea" , { class: "visually-hidden" , attrs: { readonly: "" , "data-no-track": "" } } );
+      field.value = text;
+      const before = document.activeElement;
+      document.body.append( field );
+      field.select();
+      const copied = document.execCommand( "copy" );
+      field.remove();
+      if ( before && before.focus ) before.focus( { preventScroll: true } );
+      if ( !copied ) {
+        this.toast( text , "ok" );
+        return;
+      }
+    }
+    this.toast( done , "ok" );
+  },
+
   // Saves text as a file, for what is better kept than copied.
   download( name , text ) {
     const url = URL.createObjectURL( new Blob( [ text ] , { type: "text/plain" } ) );

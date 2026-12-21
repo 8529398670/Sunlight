@@ -46,7 +46,7 @@ class SkyPositions( unittest.TestCase ):
 class Cutting( unittest.TestCase ):
     def test_pieces_cover_the_drive( self ) -> None:
         pieces = drive( "west" )
-        self.assertEqual( len( pieces ) , 20 )
+        self.assertEqual( len( pieces ) , 60 )
         self.assertAlmostEqual( pieces[ -1 ].after + pieces[ -1 ].seconds , 1200 )
         for piece in pieces:
             self.assertAlmostEqual( piece.heading , 270 , delta=0.1 )
@@ -57,7 +57,7 @@ class Cutting( unittest.TestCase ):
         # Slow north for ten minutes, then a quick dash west.
         coords = [ ( 40.0 , -83.0 ) , ( 40.01 , -83.0 ) , ( 40.01 , -83.2 ) ]
         pieces = glare.cut( coords , [ 0.0 , 600.0 , 720.0 ] , 720.0 )
-        self.assertEqual( [ round( piece.heading ) % 360 for piece in pieces ] , [ 0 ] * 10 + [ 270 ] * 2 )
+        self.assertEqual( [ round( piece.heading ) % 360 for piece in pieces ] , [ 0 ] * 30 + [ 270 ] * 6 )
 
     def test_a_drive_to_nowhere_has_no_pieces( self ) -> None:
         self.assertEqual( glare.cut( [ ( LAT , LON ) ] , None , 60 ) , [] )
@@ -110,6 +110,7 @@ class Known( unittest.TestCase ):
         found = glare.stretches( pieces , glare.seen( pieces , self.sunset - timedelta( minutes=10 ) ) )
         self.assertEqual( len( found ) , 1 )
         self.assertEqual( found[ 0 ].level , glare.STRONG )
+        self.assertAlmostEqual( found[ 0 ].strong , found[ 0 ].end , delta=1 )
         self.assertAlmostEqual( found[ 0 ].end , 600 , delta=90 )
 
     def test_polar_day_and_night( self ) -> None:
@@ -125,6 +126,39 @@ class Known( unittest.TestCase ):
         found = glare.stretches( pieces , glare.seen( pieces , leaving ) )
         self.assertEqual( len( found ) , 1 )
         self.assertGreater( found[ 0 ].start , 7 * 3600 )
+
+
+class WholeDay( unittest.TestCase ):
+    def test_it_agrees_with_one_drive_at_a_time( self ) -> None:
+        # A bend, and the days the clocks change.
+        coords = [ ( 40.0 + 0.01 * step , -83.0 - 0.0004 * step * step ) for step in range( 40 ) ]
+        pieces = glare.cut( coords , None , 2400 )
+        differ = 0
+        for day in ( date( 2026 , 3 , 8 ) , date( 2026 , 6 , 21 ) , date( 2026 , 11 , 1 ) , date( 2026 , 12 , 21 ) ):
+            rows = glare.whole_day( pieces , day , OHIO )
+            self.assertEqual( len( rows ) , 288 )
+            for index in range( 0 , 288 , 6 ):
+                exact = "".join( str( sun.level ) for sun in glare.seen( pieces , glare.leaving_at( day , index * 5 , OHIO ) ) )
+                differ += sum( one != other for one , other in zip( rows[ index ] , exact , strict=True ) )
+        # A piece exactly on a limit may fall on either side of it.
+        self.assertLess( differ , 5 )
+
+    def test_the_times_to_avoid( self ) -> None:
+        day = date( 2026 , 9 , 22 )
+        sunset = sun.sun_day( LAT , LON , OHIO , day ).sunset.astimezone( OHIO )
+        down = sunset.hour * 60 + sunset.minute
+        pieces = drive( "west" )
+        found = glare.windows( pieces , glare.whole_day( pieces , day , OHIO ) )
+        self.assertEqual( len( found ) , 1 )
+        window = found[ 0 ]
+        self.assertAlmostEqual( window.last , down , delta=5 )
+        self.assertLess( window.first , window.strong_first )
+        self.assertTrue( window.strong_first <= window.worst <= window.strong_last )
+        self.assertAlmostEqual( window.strong , 1200 , delta=1 )
+        # North in September never faces the sun.
+        north = drive( "north" )
+        self.assertEqual( glare.windows( north , glare.whole_day( north , day , OHIO ) ) , [] )
+        self.assertEqual( glare.windows( [] , glare.whole_day( [] , day , OHIO ) ) , [] )
 
 
 class Clocks( unittest.TestCase ):

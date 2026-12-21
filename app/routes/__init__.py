@@ -45,6 +45,7 @@ from app.core.static_files import StaticServer
 from app.routes import (
     account ,
     account_move ,
+    addresses ,
     admin ,
     api_docs_md ,
     api_keys ,
@@ -169,6 +170,7 @@ class RequireLogs( Guard ):
 MODULES = [
     account ,
     account_move ,
+    addresses ,
     admin ,
     api_docs_md ,
     api_keys ,
