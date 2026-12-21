@@ -17,8 +17,11 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 - [Owner](#owner)
 - [Webhooks](#webhooks)
 - [Monitoring](#monitoring)
+- [Drives](#drives)
+- [Glare](#glare)
 - [Instances](#instances)
 - [Places](#places)
+- [Providers](#providers)
 - [Sun](#sun)
 - [Schemas](#schemas)
 
@@ -3424,6 +3427,12 @@ Accounts matching a name
 | POST | [`/api/owner/portal/connect`](#post-apiownerportalconnect) | Connect ProjectPortal | browser session only, the owner |
 | POST | [`/api/owner/portal/disconnect`](#post-apiownerportaldisconnect) | Disconnect ProjectPortal | browser session only, the owner |
 | POST | [`/api/owner/portal/owner-sign-in`](#post-apiownerportalowner-sign-in) | Let ProjectPortal sign you in | browser session only, the owner |
+| GET | [`/api/owner/providers`](#get-apiownerproviders) | Shared routing engine keys | browser session only, the owner |
+| POST | [`/api/owner/providers/copy-mine`](#post-apiownerproviderscopy-mine) | Share your own routing engine keys | browser session only, the owner |
+| POST | [`/api/owner/providers/policy`](#post-apiownerproviderspolicy) | Who may use the shared keys | browser session only, the owner |
+| POST | [`/api/owner/providers/{engine}/key`](#post-apiownerprovidersenginekey) | Set a shared routing engine key | browser session only, the owner |
+| POST | [`/api/owner/providers/{engine}/key/delete`](#post-apiownerprovidersenginekeydelete) | Remove a shared routing engine key | browser session only, the owner |
+| POST | [`/api/owner/providers/{engine}/test`](#post-apiownerprovidersenginetest) | Test a shared routing engine key | browser session only, the owner |
 | GET | [`/api/owner/settings`](#get-apiownersettings) | config.yaml, as a form | browser session only, the owner |
 | POST | [`/api/owner/settings`](#post-apiownersettings) | Save settings | browser session only, the owner |
 | POST | [`/api/owner/users/{user_id}/password-access`](#post-apiownerusersuser_idpassword-access) | Allow or block an account's password | browser session only, instance admins and the owner |
@@ -3745,6 +3754,164 @@ on true lets the service account user_id make one-time, 15-minute login links fo
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
+
+### GET /api/owner/providers
+
+Shared routing engine keys
+
+The keys the owner shares with everyone (never the keys themselves), and per engine whether people may use them or must bring their own.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `engines` | array of [`SharedEngine`](#sharedengine) | yes |  |  |
+
+### POST /api/owner/providers/copy-mine
+
+Share your own routing engine keys
+
+Copies every key on the owner's own card into the shared keys (config.yaml), replacing a shared key for the same engine. The owner's own keys stay.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `copied` | integer | no |  | How many of your own keys were copied into the shared keys. |
+| `engines` | array of [`SharedEngine`](#sharedengine) | yes |  |  |
+
+### POST /api/owner/providers/policy
+
+Who may use the shared keys
+
+Per engine: shared lets people without their own key use the owner's; own makes everyone but the owner bring their own key.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `engines` | map of string | yes |  | Engine id -> shared or own. Engines left out keep theirs. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `engines` | array of [`SharedEngine`](#sharedengine) | yes |  |  |
+
+### POST /api/owner/providers/{engine}/key
+
+Set a shared routing engine key
+
+Saves the shared key in config.yaml (provider_keys), so a restart or restore keeps it. It replaces any shared key the engine had.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `engine` | path | string | yes |  | The engine: valhalla, osrm, ors, graphhopper, tomtom, here, mapbox, google. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `key` | string | yes | 8 to 400 characters | The API key, as the engine's dashboard shows it. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `engines` | array of [`SharedEngine`](#sharedengine) | yes |  |  |
+
+### POST /api/owner/providers/{engine}/key/delete
+
+Remove a shared routing engine key
+
+Forgets the shared key (from config.yaml too); people without their own key stop being offered the engine.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `engine` | path | string | yes |  | The engine: valhalla, osrm, ors, graphhopper, tomtom, here, mapbox, google. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `engines` | array of [`SharedEngine`](#sharedengine) | yes |  |  |
+
+### POST /api/owner/providers/{engine}/test
+
+Test a shared routing engine key
+
+Like POST /api/providers/{engine}/test, but always with the shared key.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `engine` | path | string | yes |  | The engine: valhalla, osrm, ors, graphhopper, tomtom, here, mapbox, google. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `message` | string | yes |  |  |
+| `meters` | number | yes |  |  |
+| `milliseconds` | integer | yes |  |  |
+| `ok` | boolean | yes |  |  |
+| `routes` | integer | yes |  |  |
+| `seconds` | number | yes |  |  |
 
 ### GET /api/owner/settings
 
@@ -4332,6 +4499,389 @@ Prometheus metrics
 **Reply 200**: Success
 
 Text, as `text/plain`.
+
+## Drives
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| POST | [`/api/bulk/drives/delete`](#post-apibulkdrivesdelete) | Delete a drive, for many at once | browser session or API key, anyone signed in |
+| POST | [`/api/bulk/drives/restore`](#post-apibulkdrivesrestore) | Restore a deleted drive, for many at once | browser session or API key, anyone signed in |
+| GET | [`/api/drives`](#get-apidrives) | List your drives | browser session or API key, anyone signed in |
+| POST | [`/api/drives`](#post-apidrives) | Save a drive | browser session or API key, anyone signed in |
+| POST | [`/api/drives/{drive_id}/delete`](#post-apidrivesdrive_iddelete) | Delete a drive | browser session or API key, anyone signed in |
+| POST | [`/api/drives/{drive_id}/rename`](#post-apidrivesdrive_idrename) | Rename a drive | browser session or API key, anyone signed in |
+| POST | [`/api/drives/{drive_id}/restore`](#post-apidrivesdrive_idrestore) | Restore a deleted drive | browser session or API key, anyone signed in |
+
+### POST /api/bulk/drives/delete
+
+Delete a drive, for many at once
+
+Runs POST /api/drives/{drive_id}/delete once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`drives_delete_bulk`](mcp.md#drives_delete_bulk) |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
+| `items[].drive_id` | string | yes |  | The drive's id, from GET /api/drives (drives_list over MCP). |
+| `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
+
+**Reply 200**: Success
+
+[`BulkReply`](#bulkreply).
+
+### POST /api/bulk/drives/restore
+
+Restore a deleted drive, for many at once
+
+Runs POST /api/drives/{drive_id}/restore once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`drives_restore_bulk`](mcp.md#drives_restore_bulk) |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
+| `items[].drive_id` | string | yes |  | The drive's id, from GET /api/drives (drives_list over MCP). |
+| `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
+
+**Reply 200**: Success
+
+[`BulkReply`](#bulkreply).
+
+### GET /api/drives
+
+List your drives
+
+The drives you saved, by name, a page at a time.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`drives_list`](mcp.md#drives_list) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
+| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `drives` | array of object | yes |  |  |
+| `drives[].created_at` | string (date-time) | yes |  |  |
+| `drives[].end` | object | yes |  |  |
+| `drives[].end.lat` | number | yes |  |  |
+| `drives[].end.lon` | number | yes |  |  |
+| `drives[].end.name` | string | yes |  |  |
+| `drives[].engine` | string | yes |  |  |
+| `drives[].id` | string | yes |  |  |
+| `drives[].leave` | string | yes |  | The usual time to leave, as HH:MM where the drive starts. |
+| `drives[].name` | string | yes |  |  |
+| `drives[].start` | object | yes |  |  |
+| `drives[].start.lat` | number | yes |  |  |
+| `drives[].start.lon` | number | yes |  |  |
+| `drives[].start.name` | string | yes |  |  |
+| `next` | integer or null | yes |  | Offset of the next page, or null on the last one. |
+| `total` | integer | yes |  |  |
+
+### POST /api/drives
+
+Save a drive
+
+Adds a drive to your list, up to 50.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`drives_save`](mcp.md#drives_save) |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `end` | object | yes |  |  |
+| `end.lat` | number | yes | -90 to 90 |  |
+| `end.lon` | number | yes | -180 to 180 |  |
+| `end.name` | string | yes | 1 to 200 characters |  |
+| `engine` | string | no | at most 20 characters; default `osrm` | From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key. |
+| `leave` | string | yes | at least 5 characters | HH:MM, 24-hour, on the clock where the drive starts. |
+| `name` | string | yes | 1 to 80 characters |  |
+| `start` | object | yes |  |  |
+| `start.lat` | number | yes | -90 to 90 |  |
+| `start.lon` | number | yes | -180 to 180 |  |
+| `start.name` | string | yes | 1 to 200 characters |  |
+
+**Reply 201**: Created
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `created_at` | string (date-time) | yes |  |  |
+| `end` | object | yes |  |  |
+| `end.lat` | number | yes |  |  |
+| `end.lon` | number | yes |  |  |
+| `end.name` | string | yes |  |  |
+| `engine` | string | yes |  |  |
+| `id` | string | yes |  |  |
+| `leave` | string | yes |  | The usual time to leave, as HH:MM where the drive starts. |
+| `name` | string | yes |  |  |
+| `start` | object | yes |  |  |
+| `start.lat` | number | yes |  |  |
+| `start.lon` | number | yes |  |  |
+| `start.name` | string | yes |  |  |
+
+### POST /api/drives/{drive_id}/delete
+
+Delete a drive
+
+Takes a drive off your list. It can be restored for ten minutes; after that it is gone.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`drives_delete`](mcp.md#drives_delete) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `drive_id` | path | string | yes |  | The drive's id, from GET /api/drives (drives_list over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/drives/{drive_id}/rename
+
+Rename a drive
+
+Changes what you call it.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`drives_rename`](mcp.md#drives_rename) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `drive_id` | path | string | yes |  | The drive's id, from GET /api/drives (drives_list over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | yes | 1 to 80 characters |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `created_at` | string (date-time) | yes |  |  |
+| `end` | object | yes |  |  |
+| `end.lat` | number | yes |  |  |
+| `end.lon` | number | yes |  |  |
+| `end.name` | string | yes |  |  |
+| `engine` | string | yes |  |  |
+| `id` | string | yes |  |  |
+| `leave` | string | yes |  | The usual time to leave, as HH:MM where the drive starts. |
+| `name` | string | yes |  |  |
+| `start` | object | yes |  |  |
+| `start.lat` | number | yes |  |  |
+| `start.lon` | number | yes |  |  |
+| `start.name` | string | yes |  |  |
+
+### POST /api/drives/{drive_id}/restore
+
+Restore a deleted drive
+
+Puts back a drive you deleted in the last ten minutes.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`drives_restore`](mcp.md#drives_restore) |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `drive_id` | path | string | yes |  | The drive's id, from GET /api/drives (drives_list over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `created_at` | string (date-time) | yes |  |  |
+| `end` | object | yes |  |  |
+| `end.lat` | number | yes |  |  |
+| `end.lon` | number | yes |  |  |
+| `end.name` | string | yes |  |  |
+| `engine` | string | yes |  |  |
+| `id` | string | yes |  |  |
+| `leave` | string | yes |  | The usual time to leave, as HH:MM where the drive starts. |
+| `name` | string | yes |  |  |
+| `start` | object | yes |  |  |
+| `start.lat` | number | yes |  |  |
+| `start.lon` | number | yes |  |  |
+| `start.name` | string | yes |  |  |
+
+## Glare
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| POST | [`/api/glare/check`](#post-apiglarecheck) | Check a drive for sun glare | browser session or API key, anyone signed in |
+| POST | [`/api/glare/search`](#post-apiglaresearch) | Search for an address | browser session or API key, anyone signed in |
+| GET | [`/api/glare/services`](#get-apiglareservices) | Route services you can use | browser session or API key, anyone signed in |
+
+### POST /api/glare/check
+
+Check a drive for sun glare
+
+Plans the drive and says when the sun will be in the driver's eyes on each way there, how that changes with the time you leave, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted, nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`glare_check`](mcp.md#glare_check) |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `date` | string | no | at most 10 characters | The day you leave, as YYYY-MM-DD. Left out, today where the drive starts. |
+| `end` | object | yes |  |  |
+| `end.lat` | number | yes | -90 to 90 |  |
+| `end.lon` | number | yes | -180 to 180 |  |
+| `engine` | string | no | at most 20 characters; default `osrm` | From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key. |
+| `leave` | string | no |  | When you leave, as HH:MM where the drive starts. Left out, now. |
+| `start` | object | yes |  |  |
+| `start.lat` | number | yes | -90 to 90 |  |
+| `start.lon` | number | yes | -180 to 180 |  |
+| `timezone` | string | no | at most 64 characters | The start's time zone, such as America/New_York. Left out, it is looked up. |
+| `with_line` | boolean | no |  | Also answer each route's line, for drawing it on a map. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `engine` | string | yes |  |  |
+| `engine_name` | string | yes |  |  |
+| `leaves` | string | yes |  |  |
+| `routes` | array of object | yes |  | The service's own order, best first: one, or up to three. |
+| `routes[].arrives` | string | yes |  |  |
+| `routes[].leave_times` | array of object | yes |  | The same route left up to 3 hours earlier or later, every 15 minutes. |
+| `routes[].leave_times[].leave_at` | string | yes |  |  |
+| `routes[].leave_times[].some_seconds` | integer | yes |  |  |
+| `routes[].leave_times[].strong_seconds` | integer | yes |  |  |
+| `routes[].line` | array of object | yes |  | Empty unless with_line. |
+| `routes[].line[].level` | string | yes | one of `none`, `some`, `strong` |  |
+| `routes[].line[].points` | array of array of any | yes |  | Latitude and longitude, in the order driven. |
+| `routes[].meters` | integer | yes |  |  |
+| `routes[].seconds` | integer | yes |  |  |
+| `routes[].some_seconds` | integer | yes |  |  |
+| `routes[].stretches` | array of object | yes |  |  |
+| `routes[].stretches[].angle` | number | yes |  | Degrees between straight ahead and the sun. |
+| `routes[].stretches[].begins` | string | yes |  |  |
+| `routes[].stretches[].ends` | string | yes |  |  |
+| `routes[].stretches[].heading` | number | yes |  | The way you drive, in degrees clockwise from north. |
+| `routes[].stretches[].level` | string | yes | one of `some`, `strong` | strong: the sun within 15 degrees of straight ahead at its worst. some: within 30. |
+| `routes[].stretches[].sun_direction` | number | yes |  |  |
+| `routes[].stretches[].sun_height` | number | yes |  | Degrees above the horizon. |
+| `routes[].strong_seconds` | integer | yes |  |  |
+| `routes[].year` | array of object | yes |  | The same route, clock time and weekday, every week of the year. |
+| `routes[].year[].date` | string | yes |  |  |
+| `routes[].year[].some_seconds` | integer | yes |  |  |
+| `routes[].year[].strong_seconds` | integer | yes |  |  |
+| `timezone` | string | yes |  |  |
+
+### POST /api/glare/search
+
+Search for an address
+
+Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Photon, a public OpenStreetMap search.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`glare_search_address`](mcp.md#glare_search_address) |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `q` | string | yes | at most 200 characters | A street address, a city or a named place. At least 3 characters. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `addresses` | array of object | yes |  |  |
+| `addresses[].lat` | number | yes |  |  |
+| `addresses[].lon` | number | yes |  |  |
+| `addresses[].name` | string | yes |  |  |
+
+### GET /api/glare/services
+
+Route services you can use
+
+The services that can plan a drive for you now: those that need no key, and those with a key of yours or a shared one.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`glare_services`](mcp.md#glare_services) |
+| Errors | 401, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `services` | array of object | yes |  | osrm first when it is on. |
+| `services[].id` | string | yes |  |  |
+| `services[].name` | string | yes |  |  |
 
 ## Instances
 
@@ -5081,6 +5631,127 @@ Puts back a place you deleted in the last ten minutes.
 | `region` | string | yes |  |  |
 | `timezone` | string | yes |  | IANA name, such as America/New_York. |
 
+## Providers
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| GET | [`/api/providers`](#get-apiproviders) | Routing providers and your keys | browser session or API key, anyone signed in |
+| POST | [`/api/providers/{engine}/key`](#post-apiprovidersenginekey) | Set your key for a routing engine | browser session only, anyone signed in |
+| POST | [`/api/providers/{engine}/key/delete`](#post-apiprovidersenginekeydelete) | Remove your key for a routing engine | browser session only, anyone signed in |
+| POST | [`/api/providers/{engine}/test`](#post-apiprovidersenginetest) | Test a routing engine | browser session or API key, anyone signed in |
+
+### GET /api/providers
+
+Routing providers and your keys
+
+Every routing engine the Glare screen can ask for a drive: whether you have your own key (never the key itself), whether the owner shares one, which key your drives use, and whether it can be asked now. OSRM needs no key and is the default.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`routing_engines`](mcp.md#routing_engines) |
+| Errors | 401, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `engines` | array of [`EngineInfo`](#engineinfo) | yes |  |  |
+
+### POST /api/providers/{engine}/key
+
+Set your key for a routing engine
+
+Saves your own key, sealed in the database. Your drives use it instead of any shared key.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, anyone signed in |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `engine` | path | string | yes |  | The engine: valhalla, osrm, ors, graphhopper, tomtom, here, mapbox, google. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `key` | string | yes | 8 to 400 characters | The API key, as the engine's dashboard shows it. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `engines` | array of [`EngineInfo`](#engineinfo) | yes |  |  |
+
+### POST /api/providers/{engine}/key/delete
+
+Remove your key for a routing engine
+
+Forgets your key; your drives fall back to the shared key, where the owner allows it.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, anyone signed in |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `engine` | path | string | yes |  | The engine: valhalla, osrm, ors, graphhopper, tomtom, here, mapbox, google. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `engines` | array of [`EngineInfo`](#engineinfo) | yes |  |  |
+
+### POST /api/providers/{engine}/test
+
+Test a routing engine
+
+Asks the engine for a short drive in Ohio (Columbus to Delaware) with the key your drives would use, and says whether it answered. Not cached, so it spends one request.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`routing_engine_test`](mcp.md#routing_engine_test) |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `engine` | path | string | yes |  | The engine: valhalla, osrm, ors, graphhopper, tomtom, here, mapbox, google. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `message` | string | yes |  |  |
+| `meters` | number | yes |  |  |
+| `milliseconds` | integer | yes |  |  |
+| `ok` | boolean | yes |  |  |
+| `routes` | integer | yes |  |  |
+| `seconds` | number | yes |  |  |
+
 ## Sun
 
 | Method | Path | Summary | Who may call |
@@ -5207,6 +5878,26 @@ The shapes the routes above refer to by name.
 | `reply` | object | no |  | When it worked: the route's own reply, if it has one. |
 | `request_id` | string | no |  | On a 5xx: the reference that finds this failure in the log. |
 | `status` | integer | no |  | When it failed: the status the route would have answered. |
+
+### EngineInfo
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `default` | boolean | yes |  | Whether it is the engine used unless another is chosen. |
+| `free_tier` | string | yes |  |  |
+| `id` | string | yes |  |  |
+| `key_hint` | string | yes |  | Your key's last four characters, while one is set. |
+| `key_set` | boolean | yes |  | Whether you have your own key for it. |
+| `name` | string | yes |  |  |
+| `needs_key` | boolean | yes |  |  |
+| `policy` | string | yes | one of `shared`, `own` | shared: people without their own key use the owner's. own: everyone but the owner brings their own. |
+| `shared_key_set` | boolean | yes |  | Whether the owner has set a shared key for it. |
+| `signup_url` | string | yes |  |  |
+| `url` | string | yes |  |  |
+| `url_setting` | string | yes |  | The providers.* setting holding its address, or empty when it is fixed. |
+| `usable` | boolean | yes |  |  |
+| `using` | string | yes |  | Which key your drives use: yours, shared, or none. |
+| `why_not` | string | yes |  |  |
 
 ### Error
 
@@ -5562,6 +6253,18 @@ One of these:
 | `stale` | boolean | yes |  |  |
 | `version` | string | yes |  | Send it back when saving: a changed file is refused with a 409. |
 | `writable` | boolean | yes |  |  |
+
+### SharedEngine
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+| `key_hint` | string | yes |  | The shared key's last four characters, while one is set. |
+| `key_set` | boolean | yes |  | Whether a shared key is set. |
+| `name` | string | yes |  |  |
+| `needs_key` | boolean | yes |  |  |
+| `policy` | string | yes | one of `shared`, `own` | shared: people without their own key use the owner's. own: everyone but the owner brings their own. |
+| `signup_url` | string | yes |  |  |
 
 ### SignIn
 

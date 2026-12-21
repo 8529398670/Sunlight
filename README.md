@@ -7,9 +7,11 @@ Daylight, clock changes and the sun, for any place.
 | Today | First light, sunrise, solar noon, sunset, last light and day length for any date, and a week with Willy Weather's times beside the calculated ones |
 | Clock changes | The same sun on three clocks: as it is, summer clock all year, winter clock all year |
 | Sun and shade | The sunniest and least sunny parts of the Earth, and where the sun stands over a place: its path, direction, height and the shadows it makes |
+| Glare | When the sun will be in your eyes on a drive: where along the route, which route has less, the best time to leave, and the same drive through the year |
 | Solar system | The planets on any day, and how the Earth leans |
 
-Places are searched by city or ZIP code and saved for each person.
+Places are searched by city or ZIP code, drives by address, and both are saved
+for each person.
 
 ## Run it
 
@@ -34,6 +36,16 @@ them all), and `~/.config/sunlight/` the data. The API is in
 - **Clock changes:** the time zone rules in the browser (`static/js/clock_rules.js`),
   and Python's `tzdata` on the server. 1970 to 2100.
 - **Place search:** [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api). No key.
+- **Glare:** `app/core/glare.py` cuts the route into pieces of about a minute
+  and takes the angle between straight ahead and the sun, height included. Up to
+  15° is strong and up to 30° is some; these limits are a rule of thumb. Hills,
+  buildings, trees and clouds are not counted.
+- **Driving routes:** [OSRM](https://project-osrm.org)'s public server, with no
+  key and no traffic. Google, Valhalla, OpenRouteService, GraphHopper, TomTom,
+  Mapbox and HERE can be chosen instead; keys go on the Account screen. Google
+  counts traffic for a drive still to come, which it may bill at a higher rate.
+- **Address search:** [Photon](https://photon.komoot.io). No key. The time zone
+  of the start comes from Open-Meteo, asked with rounded coordinates.
 - **Willy Weather:** read from its public pages, for places in the United
   States, and kept for 12 hours. `willyweather.enabled` in Settings turns it off.
 - **Globe:** [CesiumJS](https://cesium.com/platform/cesiumjs/) with Esri's
@@ -44,8 +56,13 @@ them all), and `~/.config/sunlight/` the data. The API is in
 Built from the python-webserver template. What is this app's own:
 
 - `app/routes/places.py`, `app/routes/sun.py`, `app/models/places.py`
-- `app/core/sun.py`, `geocode.py`, `willyweather.py`, `outbound.py`
-- `static/js/`: `places`, `today`, `clocks`, `shade`, `solar_system`, `globe`,
-  `sun_math`, `clock_rules`
+- `app/core/sun.py`, `glare.py`, `geocode.py`, `willyweather.py`, `outbound.py`
+- `app/routes/glare.py`, `drives.py`, `providers.py`, and `app/models/drives.py`
+- `app/roads/`, `app/models/provider_keys.py`: the route services and their keys,
+  shared with Public Transportation Planner and Backroad Route Finder
+- `app/models/key_import.py`, `scripts/backroad_keys.py`: copy the keys from
+  Backroad Route Finder (`manage import-provider-keys`; the script says how)
+- `static/js/`: `places`, `today`, `clocks`, `shade`, `glare`, `providers`,
+  `solar_system`, `globe`, `sun_math`, `clock_rules`
 
 What comes next is in [TODO.md](TODO.md).

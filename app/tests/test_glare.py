@@ -1,0 +1,156 @@
+"""Glare along a drive (app/core/glare.py): the sun's position against
+Astronomy Engine's, and drives whose answer is known beforehand."""
+from __future__ import annotations
+
+import unittest
+from datetime import date , datetime , timedelta , timezone
+from zoneinfo import ZoneInfo
+
+import astronomy
+from astronomy import Body , Observer , Refraction , Time
+
+from app.core import glare , sun
+
+OHIO = ZoneInfo( "America/New_York" )
+LAT , LON = 40.0 , -83.0
+
+
+def drive( heading: str , minutes: int = 20 , lat: float = LAT , lon: float = LON ) -> list[ glare.Piece ]:
+    """A straight drive of about 1.2 km a minute."""
+    step = { "west": ( 0.0 , -0.014 ) , "east": ( 0.0 , 0.014 ) , "north": ( 0.011 , 0.0 ) , "south": ( -0.011 , 0.0 ) }[ heading ]
+    coords = [ ( lat + step[ 0 ] * index , lon + step[ 1 ] * index ) for index in range( minutes + 1 ) ]
+    return glare.cut( coords , None , minutes * 60.0 )
+
+
+def strong_and_some( pieces: list[ glare.Piece ] , leaving: datetime ) -> tuple[ int , int ]:
+    return glare.totals( pieces , glare.seen( pieces , leaving ) )
+
+
+class SkyPositions( unittest.TestCase ):
+    def test_it_agrees_with_astronomy_engine( self ) -> None:
+        for lat , lon in ( ( 40.0 , -83.0 ) , ( -33.9 , 151.2 ) , ( 69.6 , 18.9 ) , ( 0.0 , 179.9 ) ):
+            for month in ( 3 , 6 , 9 , 12 ):
+                leaving = datetime( 2026 , month , 20 , 17 , 30 , tzinfo=timezone.utc )
+                sky = glare.Sky( leaving , 10 * 3600 , lat , lon )
+                for hour in range( 0 , 11 , 2 ):
+                    height , direction = sky.position( hour * 3600 , lat , lon )
+                    at = Time.Make( 2026 , month , 20 , 17 , 30 , 0 ).AddDays( hour / 24 )
+                    observer = Observer( lat , lon , 0 )
+                    place = astronomy.Equator( Body.Sun , at , observer , True , True )
+                    want = astronomy.Horizon( at , observer , place.ra , place.dec , Refraction.Airless )
+                    self.assertAlmostEqual( height , sun.altitude( observer , at ) , delta=0.1 )
+                    if abs( want.altitude ) < 80:
+                        self.assertLess( abs( ( direction - want.azimuth + 180 ) % 360 - 180 ) , 0.2 )
+
+
+class Cutting( unittest.TestCase ):
+    def test_pieces_cover_the_drive( self ) -> None:
+        pieces = drive( "west" )
+        self.assertEqual( len( pieces ) , 20 )
+        self.assertAlmostEqual( pieces[ -1 ].after + pieces[ -1 ].seconds , 1200 )
+        for piece in pieces:
+            self.assertAlmostEqual( piece.heading , 270 , delta=0.1 )
+        for before , after in zip( pieces , pieces[ 1: ] ):
+            self.assertEqual( before.line[ -1 ] , after.line[ 0 ] )
+
+    def test_the_services_own_times_are_used( self ) -> None:
+        # Slow north for ten minutes, then a quick dash west.
+        coords = [ ( 40.0 , -83.0 ) , ( 40.01 , -83.0 ) , ( 40.01 , -83.2 ) ]
+        pieces = glare.cut( coords , [ 0.0 , 600.0 , 720.0 ] , 720.0 )
+        self.assertEqual( [ round( piece.heading ) % 360 for piece in pieces ] , [ 0 ] * 10 + [ 270 ] * 2 )
+
+    def test_a_drive_to_nowhere_has_no_pieces( self ) -> None:
+        self.assertEqual( glare.cut( [ ( LAT , LON ) ] , None , 60 ) , [] )
+        self.assertEqual( glare.cut( [ ( LAT , LON ) , ( LAT , LON ) ] , None , 60 ) , [] )
+        self.assertEqual( glare.cut( [ ( LAT , LON ) , ( LAT , LON + 0.00001 ) ] , [ 0.0 , 30.0 ] , 30 ) , [] )
+        self.assertEqual( glare.seen( [] , datetime.now( timezone.utc ) ) , [] )
+        self.assertEqual( glare.totals( [] , [] ) , ( 0 , 0 ) )
+
+    def test_standing_still_keeps_the_heading( self ) -> None:
+        coords = [ ( 40.0 , -83.0 ) , ( 40.0 , -83.0 ) , ( 40.0 , -83.02 ) , ( 40.0 , -83.02 ) ]
+        pieces = glare.cut( coords , [ 0.0 , 180.0 , 300.0 , 420.0 ] , 420 )
+        self.assertEqual( { round( piece.heading ) for piece in pieces } , { 270 } )
+
+    def test_a_long_drive_gets_longer_pieces( self ) -> None:
+        pieces = drive( "west" , 2000 )
+        self.assertEqual( len( pieces ) , glare.PIECES_MOST )
+
+    def test_across_the_180th_meridian( self ) -> None:
+        pieces = glare.cut( [ ( -17.0 , 179.95 ) , ( -17.0 , -179.95 ) ] , None , 600 )
+        for piece in pieces:
+            self.assertAlmostEqual( piece.heading , 90 , delta=0.1 )
+            self.assertGreater( abs( piece.lon ) , 179.9 )
+
+
+class Known( unittest.TestCase ):
+    def setUp( self ) -> None:
+        # Near an equinox the sun sets due west and rises due east.
+        self.day = date( 2026 , 9 , 22 )
+        times = sun.sun_day( LAT , LON , OHIO , self.day )
+        self.sunrise , self.noon , self.sunset = times.sunrise , times.noon , times.sunset
+
+    def test_west_into_the_sunset( self ) -> None:
+        self.assertEqual( strong_and_some( drive( "west" ) , self.sunset - timedelta( minutes=30 ) ) , ( 1200 , 0 ) )
+
+    def test_east_into_the_sunrise( self ) -> None:
+        self.assertEqual( strong_and_some( drive( "east" ) , self.sunrise + timedelta( minutes=10 ) ) , ( 1200 , 0 ) )
+
+    def test_no_glare( self ) -> None:
+        for name , heading , leaving in (
+            ( "sun behind" , "east" , self.sunset - timedelta( minutes=30 ) ) ,
+            ( "sun to the side" , "north" , self.sunset - timedelta( minutes=30 ) ) ,
+            ( "midday" , "south" , self.noon ) ,
+            ( "night" , "west" , self.sunset + timedelta( hours=3 ) ) ,
+        ):
+            with self.subTest( name ):
+                self.assertEqual( strong_and_some( drive( heading ) , leaving ) , ( 0 , 0 ) )
+
+    def test_it_ends_when_the_sun_is_down( self ) -> None:
+        pieces = drive( "west" )
+        found = glare.stretches( pieces , glare.seen( pieces , self.sunset - timedelta( minutes=10 ) ) )
+        self.assertEqual( len( found ) , 1 )
+        self.assertEqual( found[ 0 ].level , glare.STRONG )
+        self.assertAlmostEqual( found[ 0 ].end , 600 , delta=90 )
+
+    def test_polar_day_and_night( self ) -> None:
+        midnight = datetime( 2026 , 6 , 21 , 22 , 45 , tzinfo=timezone.utc )
+        self.assertEqual( strong_and_some( drive( "north" , 10 , 69.6 , 18.9 ) , midnight )[ 0 ] , 600 )
+        dark = drive( "south" , 10 , 69.6 , 18.9 )
+        for hour in range( 24 ):
+            self.assertEqual( strong_and_some( dark , datetime( 2026 , 12 , 21 , hour , tzinfo=timezone.utc ) ) , ( 0 , 0 ) )
+
+    def test_a_drive_across_midnight( self ) -> None:
+        pieces = drive( "east" , 480 )
+        leaving = glare.leaving_at( self.day , 23 * 60 , OHIO )
+        found = glare.stretches( pieces , glare.seen( pieces , leaving ) )
+        self.assertEqual( len( found ) , 1 )
+        self.assertGreater( found[ 0 ].start , 7 * 3600 )
+
+
+class Clocks( unittest.TestCase ):
+    def test_skipped_and_repeated_hours( self ) -> None:
+        self.assertEqual( glare.leaving_at( date( 2026 , 3 , 8 ) , 150 , OHIO ) , datetime( 2026 , 3 , 8 , 7 , 30 , tzinfo=timezone.utc ) )
+        self.assertEqual( glare.leaving_at( date( 2026 , 11 , 1 ) , 90 , OHIO ) , datetime( 2026 , 11 , 1 , 5 , 30 , tzinfo=timezone.utc ) )
+
+    def test_other_times_step_evenly( self ) -> None:
+        leaving = datetime( 2026 , 9 , 22 , 22 , 0 , tzinfo=timezone.utc )
+        rows = glare.other_times( drive( "west" ) , leaving )
+        self.assertEqual( len( rows ) , 25 )
+        self.assertEqual( rows[ 12 ][ 0 ] , leaving )
+        self.assertEqual( { after[ 0 ] - before[ 0 ] for before , after in zip( rows , rows[ 1: ] ) } , { timedelta( minutes=15 ) } )
+
+    def test_the_year_holds_the_day_and_follows_the_clocks( self ) -> None:
+        for day in ( date( 2026 , 1 , 1 ) , date( 2026 , 9 , 22 ) , date( 2026 , 12 , 31 ) , date( 2024 , 2 , 29 ) ):
+            rows = glare.whole_year( drive( "west" ) , day , 18 * 60 , OHIO )
+            days = [ row[ 0 ] for row in rows ]
+            self.assertIn( day , days )
+            self.assertIn( len( days ) , ( 52 , 53 ) )
+            self.assertEqual( { each.weekday() for each in days } , { day.weekday() } )
+        rows = { row[ 0 ]: row[ 1 ] + row[ 2 ] for row in glare.whole_year( drive( "west" ) , date( 2026 , 3 , 3 ) , 18 * 60 , OHIO ) }
+        # Six in the evening: dusk before the change, the sun an hour higher after.
+        self.assertGreater( rows[ date( 2026 , 3 , 3 ) ] , 0 )
+        self.assertEqual( rows[ date( 2026 , 12 , 15 ) ] , 0 )
+
+
+if __name__ == "__main__":
+    unittest.main()

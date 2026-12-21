@@ -26,10 +26,10 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from app.core import bootstrap , config , db , instances , restore_instance , rotate , server_lock
+from app.core import bootstrap , config , config_live , db , instances , restore_instance , rotate , server_lock
 from app.core import backup
 from app.core import logs
-from app.models import credentials , login_tokens , users
+from app.models import credentials , key_import , login_tokens , users
 from app.models import api_keys
 from app.models import portal
 from app.models import invite_links
@@ -66,6 +66,10 @@ Usage:
                                         put a backup back; the server must be stopped
   rotate-key      --yes                 move to a new secret key; the server must be
                                         stopped (in Docker: docker/rotate-key.sh)
+  import-provider-keys --from file.json
+                                        store route service API keys that
+                                        scripts/backroad_keys.py read out of Backroad
+                                        Route Finder; keys already here are kept
   paths                                 where this app keeps its state
   logs            [--day 2026-11-02] [--q "status:5xx"] [--limit 50]
                                         the activity log: days, or one day's
@@ -223,6 +227,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument( "--new-key-file" , default="" , help="the new key, for docker/rotate-key.sh; empty means make one" )
     p.add_argument( "--yes" , action="store_true" , help="confirm: everyone has to sign in again" )
 
+    p = commands.add_parser( "import-provider-keys" , help="store route service API keys from Backroad Route Finder" )
+    p.add_argument( "--from" , dest="source" , required=True , help="the JSON scripts/backroad_keys.py wrote, or /dev/stdin" )
+
     commands.add_parser( "paths" , help="where this app keeps its state" )
 
     p = commands.add_parser( "logs" , help="the activity log: days, or one day's entries" )
@@ -320,6 +327,10 @@ def run( arguments: list[ str ] ) -> None:
         # so the owner rules hold for commands run before the server's first
         # boot on the new version.
         users.ensure_owner( manager.control )
+
+        if args.command == "import-provider-keys":
+            command_import_provider_keys( manager , cfg , args )
+            return
 
         # Container-wide: they take no scope, so a server with several
         # instances needs no --instance for them.
@@ -744,6 +755,19 @@ def command_rotate_key( cfg: config.Config , args: argparse.Namespace ) -> None:
         print( f"The old key is kept at {result.retired_key}" )
         print( "Backups made before now still need it: `manage restore --key-file` takes it. Delete it" )
         print( "once those backups no longer matter, and do not keep it beside them." )
+
+
+def command_import_provider_keys( manager: instances.Manager , cfg: config.Config , args: argparse.Namespace ) -> None:
+    """Prints accounts, services and what was done, never a key."""
+    try:
+        data = json.loads( Path( args.source ).expanduser().read_text( encoding="utf-8" ) )
+    except ( OSError , ValueError ) as error:
+        raise ManageError( f"cannot read the keys: {error.__class__.__name__}" ) from None
+    try:
+        lines = key_import.import_keys( manager , config_live.Holder( cfg ) , data )
+    except ( ValueError , config.ConfigError ) as error:
+        raise ManageError( str( error ) ) from None
+    print( "\n".join( lines ) or "nothing to import" )
 
 
 def command_logs( cfg: config.Config , args: argparse.Namespace ) -> None:

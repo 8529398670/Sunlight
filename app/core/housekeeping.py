@@ -19,6 +19,7 @@ from app.models import credentials , login_tokens , mirrors , sessions , utc_now
 from app.models import api_keys
 from app.models import files
 from app.models import invite_links
+from app.models import drives
 from app.models import places
 from app.models import sign_in
 from app.models import webhooks
@@ -54,6 +55,7 @@ def purge( store: db.Store ) -> tuple[ str , str ]:
         ( "sign-in challenges" , "{} challenges" , sign_in.purge_expired_challenges ) ,
         ( "webhook rows" , "{} webhook rows" , webhooks.purge_webhooks ) ,
         ( "places" , "{} places" , places.purge_deleted_places ) ,
+        ( "drives" , "{} drives" , drives.purge_deleted_drives ) ,
     )
     parts: list[ str ] = []
     errors: list[ str ] = []

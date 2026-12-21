@@ -252,6 +252,27 @@ class TransferSection:
 
 
 @dataclass
+class ProvidersSection:
+    valhalla_url: str
+    osrm_url: str
+    ors_url: str
+    graphhopper_url: str
+    timeout_s: int
+
+
+@dataclass
+class ProviderKeysSection:
+    # One per routing engine that needs a key (app/roads/providers; a test
+    # holds the two together -- config does not import the engines).
+    ors: str
+    graphhopper: str
+    tomtom: str
+    mapbox: str
+    google: str
+    here: str
+
+
+@dataclass
 class File:
     app: AppSection
     server: ServerSection
@@ -263,6 +284,8 @@ class File:
     webhooks: WebhooksSection
     willyweather: WillyWeatherSection
     files: FilesSection
+    providers: ProvidersSection
+    provider_keys: ProviderKeysSection
     transfer: TransferSection
     docker: DockerSection
 
@@ -282,9 +305,17 @@ SECTIONS: dict[ str , type ] = {
     "webhooks": WebhooksSection ,
     "willyweather": WillyWeatherSection ,
     "files": FilesSection ,
+    "providers": ProvidersSection ,
+    "provider_keys": ProviderKeysSection ,
     "transfer": TransferSection ,
     "docker": DockerSection ,
 }
+
+# Sections that hold secrets: decoded like any other, but left out of the
+# schema, so the Settings screen never shows or saves them and a change is
+# never logged with its value. Only their own code writes them
+# (config_live.Holder.set_secret_values).
+SECRET_SECTIONS = frozenset( { "provider_keys" } )
 
 
 # ---------------------------------------------------------------------------
@@ -954,6 +985,17 @@ def validate( file: File ) -> list[ str ]:
         f"server.body_limit_bytes must be at least {FILE_CHUNK_BYTES} while files.enabled is on: that is the size of one piece of an upload" ,
     )
     check( file.transfer.max_bytes > 0 , "transfer.max_bytes must be positive" )
+
+    providers = file.providers
+    for name in ( "valhalla_url" , "osrm_url" , "ors_url" , "graphhopper_url" ):
+        value = getattr( providers , name )
+        check( value == "" or re.fullmatch( r"https?://[^\s?#]+" , value ) is not None ,
+               f"providers.{name} must be empty or an http(s):// address with no query" )
+    check( 3 <= providers.timeout_s <= 120 , "providers.timeout_s must be 3-120" )
+    for item in fields( ProviderKeysSection ):
+        value = getattr( file.provider_keys , item.name )
+        check( value == "" or re.fullmatch( r"[\x21-\x7e]{8,400}" , value ) is not None ,
+               f"provider_keys.{item.name} must be empty or a key of 8-400 characters with no spaces" )
 
     instances = file.instances
     check( instances.purge_after_days >= 1 , f"instances.purge_after_days must be at least 1, got {instances.purge_after_days}" )

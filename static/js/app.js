@@ -317,6 +317,7 @@ const App = {
     if ( !me.viewing ) loading.push( Portal.init( me ) );
     if ( !me.viewing ) loading.push( Sessions.init() );
     loading.push( ViewLinks.init( me ) );
+    if ( !me.viewing ) loading.push( ProviderKeys.init( me ) );
     About.init( me );
     loading.push( Instances.init( me ) );
     // The owner's control session holds no instance's data: no files, no
@@ -325,12 +326,13 @@ const App = {
     if ( !inControl ) {
       Mcp.init( me );
       loading.push( Files.init( me ) );
-      [ "today" , "clocks" , "shade" , "solar" ].forEach( ( name ) => Dom.show( Dom.get( name + "-panel" ) , true ) );
+      [ "today" , "clocks" , "shade" , "glare" , "solar" ].forEach( ( name ) => Dom.show( Dom.get( name + "-panel" ) , true ) );
       Nav.fallback = "today";
       // The screens first: they listen for the place that Places picks.
       Today.init();
       Clocks.init();
       Shade.init();
+      loading.push( Glare.init() );
       SolarSystem.init();
       loading.push( Places.init() );
     }

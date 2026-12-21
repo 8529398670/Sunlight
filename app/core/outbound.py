@@ -1,5 +1,6 @@
-"""The app's own requests to the two public services it reads: place search and
-Willy Weather. Each caller names one fixed host. A redirect is followed only
+"""The app's own requests to the public services it reads: place and address
+search, time zones and Willy Weather. The route services have their own
+(app/roads/providers/base.py). Each caller names one fixed host. A redirect is followed only
 to that same host over https, so a reply can never point a request anywhere
 else, and the time and size are bounded.
 

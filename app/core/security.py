@@ -853,7 +853,10 @@ VIEW_ONLY_ALLOWED = re.compile(
     r"|api/keys/self/rotate"
     # A viewer key may make a viewer agent key (no stronger than itself), and
     # revoke itself, which only takes power away.
-    r"|api/keys/self/mint|api/keys/self/revoke)$"
+    r"|api/keys/self/mint|api/keys/self/revoke"
+    # Reads in all but name: a drive goes in the body so that addresses stay
+    # out of URLs and the logs that keep them.
+    r"|api/glare/search|api/glare/check)$"
 )
 
 

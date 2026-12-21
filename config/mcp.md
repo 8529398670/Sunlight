@@ -59,6 +59,13 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`admin_sync_mirror`](#admin_sync_mirror) | [`POST /api/admin/mirrors/{mirror_id}/sync`](api.md#post-apiadminmirrorsmirror_idsync) | admin keys | Bring a mirror up to date now (admin) |
 | [`cancel_my_login_link`](#cancel_my_login_link) | [`POST /api/account/login-link/cancel`](api.md#post-apiaccountlogin-linkcancel) | any key | Stop your own login link working |
 | [`create_my_login_link`](#create_my_login_link) | [`POST /api/account/login-link`](api.md#post-apiaccountlogin-link) | any key | A login link for yourself |
+| [`drives_delete`](#drives_delete) | [`POST /api/drives/{drive_id}/delete`](api.md#post-apidrivesdrive_iddelete) | any key | Delete a drive |
+| [`drives_delete_bulk`](#drives_delete_bulk) | [`POST /api/bulk/drives/delete`](api.md#post-apibulkdrivesdelete) | any key | Delete a drive, for many at once |
+| [`drives_list`](#drives_list) | [`GET /api/drives`](api.md#get-apidrives) | any key | List your drives |
+| [`drives_rename`](#drives_rename) | [`POST /api/drives/{drive_id}/rename`](api.md#post-apidrivesdrive_idrename) | any key | Rename a drive |
+| [`drives_restore`](#drives_restore) | [`POST /api/drives/{drive_id}/restore`](api.md#post-apidrivesdrive_idrestore) | any key | Restore a deleted drive |
+| [`drives_restore_bulk`](#drives_restore_bulk) | [`POST /api/bulk/drives/restore`](api.md#post-apibulkdrivesrestore) | any key | Restore a deleted drive, for many at once |
+| [`drives_save`](#drives_save) | [`POST /api/drives`](api.md#post-apidrives) | any key | Save a drive |
 | [`files_delete`](#files_delete) | [`POST /api/files/{file_id}/delete`](api.md#post-apifilesfile_iddelete) | any key | Delete a file |
 | [`files_delete_bulk`](#files_delete_bulk) | [`POST /api/bulk/files/delete`](api.md#post-apibulkfilesdelete) | any key | Delete a file, for many at once |
 | [`files_download_url`](#files_download_url) | [`GET /api/files/{file_id}/download`](api.md#get-apifilesfile_iddownload) | any key | Where to download a file |
@@ -69,6 +76,9 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`files_restore`](#files_restore) | [`POST /api/files/{file_id}/restore`](api.md#post-apifilesfile_idrestore) | any key | Restore a deleted file |
 | [`files_restore_bulk`](#files_restore_bulk) | [`POST /api/bulk/files/restore`](api.md#post-apibulkfilesrestore) | any key | Restore a deleted file, for many at once |
 | [`files_start_upload`](#files_start_upload) | [`POST /api/files`](api.md#post-apifiles) | any key | Start uploading a file |
+| [`glare_check`](#glare_check) | [`POST /api/glare/check`](api.md#post-apiglarecheck) | any key | Check a drive for sun glare |
+| [`glare_search_address`](#glare_search_address) | [`POST /api/glare/search`](api.md#post-apiglaresearch) | any key | Search for an address |
+| [`glare_services`](#glare_services) | [`GET /api/glare/services`](api.md#get-apiglareservices) | any key | Route services you can use |
 | [`label_my_session`](#label_my_session) | [`POST /api/account/sessions/{session_id}/label`](api.md#post-apiaccountsessionssession_idlabel) | any key | Name one of your devices |
 | [`list_my_sessions`](#list_my_sessions) | [`GET /api/account/sessions`](api.md#get-apiaccountsessions) | any key | Your signed-in devices |
 | [`list_team`](#list_team) | [`GET /api/team`](api.md#get-apiteam) | any key | List team |
@@ -87,6 +97,8 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`revoke_my_other_sessions`](#revoke_my_other_sessions) | [`POST /api/account/sessions/revoke-others`](api.md#post-apiaccountsessionsrevoke-others) | any key | Sign out all your devices |
 | [`revoke_my_session`](#revoke_my_session) | [`POST /api/account/sessions/{session_id}/revoke`](api.md#post-apiaccountsessionssession_idrevoke) | any key | Sign out one of your devices |
 | [`revoke_my_session_bulk`](#revoke_my_session_bulk) | [`POST /api/bulk/account/sessions/revoke`](api.md#post-apibulkaccountsessionsrevoke) | any key | Sign out one of your devices, for many at once |
+| [`routing_engine_test`](#routing_engine_test) | [`POST /api/providers/{engine}/test`](api.md#post-apiprovidersenginetest) | any key | Test a routing engine |
+| [`routing_engines`](#routing_engines) | [`GET /api/providers`](api.md#get-apiproviders) | any key | Routing providers and your keys |
 | [`set_shortcuts`](#set_shortcuts) | [`POST /api/account/shortcuts`](api.md#post-apiaccountshortcuts) | any key | Change your keyboard shortcuts |
 | [`set_theme`](#set_theme) | [`POST /api/account/theme`](api.md#post-apiaccounttheme) | any key | Pick your theme |
 | [`set_themes`](#set_themes) | [`POST /api/account/themes`](api.md#post-apiaccountthemes) | any key | Replace your own themes |
@@ -972,6 +984,134 @@ A link that signs your own account in on a browser or another device. An API key
 | `expires_in_minutes` | integer or null | no | 0 to 525600 | 0 never expires. Default auth.login_token_ttl_seconds for a link that works once, auth.multi_use_login_token_ttl_seconds otherwise. |
 | `max_uses` | integer or null | no | 0 to 1000 | Sign-ins the link allows: 1-1000, or 0 for unlimited. Default 1. |
 
+## drives_delete
+
+Takes a drive off your list. It can be restored for ten minutes; after that it is gone. drives_restore brings it back.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/drives/{drive_id}/delete`](api.md#post-apidrivesdrive_iddelete) |
+| Read only | no |
+| Destructive | yes |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `drive_id` | string | yes |  | The drive's id, from GET /api/drives (drives_list over MCP). |
+
+## drives_delete_bulk
+
+Runs drives_delete once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/bulk/drives/delete`](api.md#post-apibulkdrivesdelete) |
+| Read only | no |
+| Destructive | yes |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
+| `items[].drive_id` | string | yes |  | The drive's id, from GET /api/drives (drives_list over MCP). |
+| `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
+
+## drives_list
+
+The drives you saved, by name, a page at a time. Pass a drive's start, end, leave and engine to glare_check.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/drives`](api.md#get-apidrives) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `limit` | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
+| `offset` | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+
+## drives_rename
+
+Changes what you call it.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/drives/{drive_id}/rename`](api.md#post-apidrivesdrive_idrename) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `drive_id` | string | yes |  | The drive's id, from GET /api/drives (drives_list over MCP). |
+| `name` | string | yes | 1 to 80 characters |  |
+
+## drives_restore
+
+Puts back a drive you deleted in the last ten minutes.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/drives/{drive_id}/restore`](api.md#post-apidrivesdrive_idrestore) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `drive_id` | string | yes |  | The drive's id, from GET /api/drives (drives_list over MCP). |
+
+## drives_restore_bulk
+
+Runs drives_restore once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/bulk/drives/restore`](api.md#post-apibulkdrivesrestore) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
+| `items[].drive_id` | string | yes |  | The drive's id, from GET /api/drives (drives_list over MCP). |
+| `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
+
+## drives_save
+
+Adds a drive to your list, up to 50.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/drives`](api.md#post-apidrives) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `end` | object | yes |  |  |
+| `end.lat` | number | yes | -90 to 90 |  |
+| `end.lon` | number | yes | -180 to 180 |  |
+| `end.name` | string | yes | 1 to 200 characters |  |
+| `engine` | string | no | at most 20 characters; default `osrm` | From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key. |
+| `leave` | string | yes | at least 5 characters | HH:MM, 24-hour, on the clock where the drive starts. |
+| `name` | string | yes | 1 to 80 characters |  |
+| `start` | object | yes |  |  |
+| `start.lat` | number | yes | -90 to 90 |  |
+| `start.lon` | number | yes | -180 to 180 |  |
+| `start.name` | string | yes | 1 to 200 characters |  |
+
 ## files_delete
 
 Move one of your files to the bin. It can be restored for ten minutes; after that it is gone. files_restore brings it back.
@@ -1143,6 +1283,63 @@ Reserve room for a file and get where to send it. The bytes do not go through MC
 | `name` | string | yes |  |  |
 | `size` | integer | yes | at least 0 |  |
 | `type` | string | no |  | Shown in the list. Downloads are always application/octet-stream. |
+
+## glare_check
+
+Plans the drive and says when the sun will be in the driver's eyes on each way there, how that changes with the time you leave, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted, nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/glare/check`](api.md#post-apiglarecheck) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `date` | string | no | at most 10 characters | The day you leave, as YYYY-MM-DD. Left out, today where the drive starts. |
+| `end` | object | yes |  |  |
+| `end.lat` | number | yes | -90 to 90 |  |
+| `end.lon` | number | yes | -180 to 180 |  |
+| `engine` | string | no | at most 20 characters; default `osrm` | From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key. |
+| `leave` | string | no |  | When you leave, as HH:MM where the drive starts. Left out, now. |
+| `start` | object | yes |  |  |
+| `start.lat` | number | yes | -90 to 90 |  |
+| `start.lon` | number | yes | -180 to 180 |  |
+| `timezone` | string | no | at most 64 characters | The start's time zone, such as America/New_York. Left out, it is looked up. |
+| `with_line` | boolean | no |  | Also answer each route's line, for drawing it on a map. |
+
+## glare_search_address
+
+Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Photon, a public OpenStreetMap search. Pass a result's lat and lon to glare_check.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/glare/search`](api.md#post-apiglaresearch) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `q` | string | yes | at most 200 characters | A street address, a city or a named place. At least 3 characters. |
+
+## glare_services
+
+The services that can plan a drive for you now: those that need no key, and those with a key of yours or a shared one.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/glare/services`](api.md#get-apiglareservices) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
 
 ## label_my_session
 
@@ -1449,6 +1646,37 @@ Runs revoke_my_session once per item: items holds each call's arguments, shared 
 | `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
 | `items[].session_id` | string | yes |  | The device's id, from GET /api/account/sessions or GET /api/admin/users/{user_id}/sessions (list_my_sessions or admin_list_user_sessions over MCP). |
 | `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
+
+## routing_engine_test
+
+Asks the engine for a short drive in Ohio (Columbus to Delaware) with the key your drives would use, and says whether it answered. Not cached, so it spends one request.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/providers/{engine}/test`](api.md#post-apiprovidersenginetest) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `engine` | string | yes |  | The engine: valhalla, osrm, ors, graphhopper, tomtom, here, mapbox, google. |
+
+## routing_engines
+
+Every routing engine the Glare screen can ask for a drive: whether you have your own key (never the key itself), whether the owner shares one, which key your drives use, and whether it can be asked now. OSRM needs no key and is the default.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/providers`](api.md#get-apiproviders) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
 
 ## set_shortcuts
 

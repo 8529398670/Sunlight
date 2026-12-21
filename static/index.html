@@ -70,6 +70,7 @@
           <a class="nav-link" href="/today" data-nav="today"><i class="bi bi-sunrise" aria-hidden="true"></i><span data-i18n="nav.today"></span></a>
           <a class="nav-link" href="/clocks" data-nav="clocks"><i class="bi bi-clock" aria-hidden="true"></i><span data-i18n="nav.clocks"></span></a>
           <a class="nav-link" href="/shade" data-nav="shade"><i class="bi bi-brightness-high" aria-hidden="true"></i><span data-i18n="nav.shade"></span></a>
+          <a class="nav-link" href="/glare" data-nav="glare"><i class="bi bi-car-front" aria-hidden="true"></i><span data-i18n="nav.glare"></span></a>
           <a class="nav-link" href="/solar-system" data-nav="solar-system"><i class="bi bi-globe-americas" aria-hidden="true"></i><span data-i18n="nav.solar_system"></span></a>
           <!-- Account: its second line names who is signed in (App.labelAccount). -->
           <a class="nav-link" href="/account" data-nav="account"><i class="bi bi-person-circle" aria-hidden="true"></i><span class="nav-link-text"><span data-i18n="nav.account"></span><span id="sidebar-user" class="nav-link-sub"></span></span></a>
@@ -616,6 +617,142 @@
           </div>
         </section>
 
+        <!-- When the sun is in the driver's eyes on a drive (js/glare.js). -->
+        <section class="view view-wide" data-view="glare" data-path="/glare" id="glare-panel" hidden>
+          <h2 class="view-title" data-i18n="glare.heading"></h2>
+          <p class="view-description" data-i18n="glare.description"></p>
+          <section class="card">
+            <div class="card-body">
+              <form id="glare-form" autocomplete="off">
+                <div class="row g-3">
+                <div class="col-lg-6">
+                  <label for="glare-start" class="form-label" data-i18n="glare.start_label"></label>
+                  <div class="input-group">
+                    <input id="glare-start" class="form-control" type="text" maxlength="200" required data-no-track data-i18n-attr="placeholder:glare.placeholder" />
+                    <button id="glare-start-search" type="button" class="btn btn-outline-secondary" data-i18n="glare.search" data-i18n-attr="aria-label:glare.start_search"></button>
+                  </div>
+                  <button id="glare-here" type="button" class="btn btn-sm btn-outline-secondary mt-2" hidden></button>
+                  <div id="glare-start-results" class="mt-2" aria-live="polite"></div>
+                </div>
+                <div class="col-lg-6">
+                  <label for="glare-end" class="form-label" data-i18n="glare.end_label"></label>
+                  <div class="input-group">
+                    <input id="glare-end" class="form-control" type="text" maxlength="200" required data-no-track data-i18n-attr="placeholder:glare.placeholder" />
+                    <button id="glare-end-search" type="button" class="btn btn-outline-secondary" data-i18n="glare.search" data-i18n-attr="aria-label:glare.end_search"></button>
+                  </div>
+                  <div id="glare-end-results" class="mt-2" aria-live="polite"></div>
+                </div>
+                <div class="col-sm-4">
+                  <label for="glare-date" class="form-label" data-i18n="glare.date_label"></label>
+                  <input id="glare-date" class="form-control" type="date" min="1970-01-01" max="2100-12-31" required />
+                </div>
+                <div class="col-sm-4">
+                  <label for="glare-time" class="form-label" data-i18n="glare.time_label"></label>
+                  <input id="glare-time" class="form-control" type="time" required />
+                </div>
+                <div class="col-sm-4">
+                  <label for="glare-engine" class="form-label" data-i18n="glare.engine_label"></label>
+                  <select id="glare-engine" class="form-select"></select>
+                </div>
+                </div>
+                <p id="glare-no-service" class="alert alert-warning mt-3 mb-0" data-i18n="glare.no_service" hidden></p>
+                <p id="glare-problem" class="alert alert-danger mt-3 mb-0" role="alert" hidden></p>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                  <button type="submit" class="btn btn-primary" data-i18n="glare.check"></button>
+                  <button id="glare-swap" type="button" class="btn btn-outline-secondary"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> <span data-i18n="glare.swap"></span></button>
+                  <button id="glare-save" type="button" class="btn btn-outline-secondary" data-write><i class="bi bi-bookmark" aria-hidden="true"></i> <span data-i18n="glare.save"></span></button>
+                </div>
+                <p class="form-text mb-0 mt-3" data-i18n="glare.privacy"></p>
+              </form>
+            </div>
+          </section>
+          <section id="glare-drives-card" class="card" hidden>
+            <div class="card-body">
+              <h3 class="card-title" data-i18n="glare.drives_heading"></h3>
+              <ul id="glare-drives" class="list-group"></ul>
+            </div>
+          </section>
+          <div id="glare-answer" hidden>
+            <section class="card">
+              <div class="card-body" aria-live="polite">
+                <h3 id="glare-headline" class="card-title"></h3>
+                <p id="glare-when" class="mb-2"></p>
+                <p class="form-text mb-0" data-i18n="glare.not_counted"></p>
+              </div>
+            </section>
+            <section id="glare-routes-card" class="card" hidden>
+              <div class="card-body">
+                <h3 class="card-title" data-i18n="glare.routes_heading"></h3>
+                <div id="glare-routes" class="row row-cols-1 row-cols-md-3 g-3"></div>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-body">
+                <h3 class="card-title" data-i18n="glare.map_heading"></h3>
+                <div class="d-flex flex-wrap gap-3 small mb-3">
+                  <span class="d-inline-flex align-items-center gap-1"><i class="sun-key glare-key-strong" aria-hidden="true"></i><span data-i18n="glare.key_strong"></span></span>
+                  <span class="d-inline-flex align-items-center gap-1"><i class="sun-key glare-key-some" aria-hidden="true"></i><span data-i18n="glare.key_some"></span></span>
+                  <span class="d-inline-flex align-items-center gap-1"><i class="sun-key glare-key-none" aria-hidden="true"></i><span data-i18n="glare.key_none"></span></span>
+                </div>
+                <div id="glare-globe" class="sun-globe"></div>
+                <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+                  <div class="d-flex align-items-center gap-2">
+                    <label for="glare-map" data-i18n="globe.map_label"></label>
+                    <select id="glare-map" class="form-select w-auto">
+                      <option value="streets" data-i18n="globe.map_streets"></option>
+                      <option value="satellite" data-i18n="globe.map_satellite"></option>
+                    </select>
+                  </div>
+                  <div class="form-check form-switch mb-0">
+                    <input id="glare-shading" class="form-check-input" type="checkbox" role="switch" />
+                    <label for="glare-shading" class="form-check-label" data-i18n="globe.shading"></label>
+                  </div>
+                  <div class="btn-group">
+                    <button id="glare-far" type="button" class="btn btn-outline-secondary" data-i18n="globe.far"></button>
+                    <button id="glare-near" type="button" class="btn btn-outline-secondary" data-i18n="glare.whole_route"></button>
+                  </div>
+                </div>
+                <p class="form-text mb-0 mt-2" data-i18n="glare.map_hint"></p>
+              </div>
+            </section>
+            <section id="glare-stretches-card" class="card" hidden>
+              <div class="card-body">
+                <h3 class="card-title" data-i18n="glare.stretches_heading"></h3>
+                <div class="table-responsive">
+                  <table id="glare-stretches" class="table align-middle mb-0">
+                    <thead><tr>
+                      <th scope="col" data-i18n="glare.table_time"></th>
+                      <th scope="col" data-i18n="glare.table_level"></th>
+                      <th scope="col" data-i18n="glare.table_heading"></th>
+                      <th scope="col" data-i18n="glare.table_sun"></th>
+                      <th scope="col" data-i18n="glare.table_height"></th>
+                    </tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-body">
+                <h3 class="card-title" data-i18n="glare.times_heading"></h3>
+                <p id="glare-times-best" class="card-text"></p>
+                <div id="glare-times" class="glare-bars" role="group" data-i18n-attr="aria-label:glare.times_heading"></div>
+                <div id="glare-times-ends" class="d-flex justify-content-between small text-body-secondary" aria-hidden="true"></div>
+                <p id="glare-times-note" class="fw-semibold mt-2 mb-0"></p>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-body">
+                <h3 class="card-title" data-i18n="glare.year_heading"></h3>
+                <p id="glare-year-about" class="card-text"></p>
+                <div id="glare-year" class="glare-bars glare-bars-year" role="group" data-i18n-attr="aria-label:glare.year_heading"></div>
+                <div id="glare-year-ends" class="d-flex justify-content-between small text-body-secondary" aria-hidden="true"></div>
+                <p id="glare-year-note" class="fw-semibold mt-2 mb-0"></p>
+              </div>
+            </section>
+          </div>
+        </section>
+
         <!-- Where the planets are, and how the Earth leans (js/solar_system.js). -->
         <section class="view view-wide" data-view="solar-system" data-path="/solar-system" id="solar-panel" hidden>
           <h2 class="view-title" data-i18n="solar.heading"></h2>
@@ -1036,6 +1173,56 @@
             <div class="card-body">
               <h3 class="card-title" data-i18n="view_links.heading"></h3>
               <div id="view-links-body"></div>
+            </div>
+          </section>
+
+          <!-- The services that plan the driving routes, and their API keys; see
+               providers.js. Hidden until it shows itself. The shared-keys card is
+               the owner's. -->
+          <section class="card" id="engines-card" data-path="/account/providers" data-sign-in hidden>
+            <div class="card-body">
+              <h3 class="card-title" data-i18n="providers.heading"></h3>
+              <p class="small text-body-secondary" data-i18n="providers.description"></p>
+              <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th scope="col" data-i18n="providers.engine"></th>
+                      <th scope="col" data-i18n="providers.status"></th>
+                      <th scope="col" data-i18n="providers.key"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="engines-rows"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" id="shared-keys-card" data-path="/account/shared-keys" data-sign-in hidden>
+            <div class="card-body">
+              <h3 class="card-title" data-i18n="providers.shared_heading"></h3>
+              <p class="small text-body-secondary" data-i18n="providers.shared_description"></p>
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <span class="small fw-semibold" data-i18n="providers.shared_all_label"></span>
+                <button type="button" id="shared-all-shared" class="btn btn-sm btn-outline-primary"><i class="bi bi-people" aria-hidden="true"></i> <span data-i18n="providers.shared_all_shared"></span></button>
+                <button type="button" id="shared-all-own" class="btn btn-sm btn-outline-primary"><i class="bi bi-person-lock" aria-hidden="true"></i> <span data-i18n="providers.shared_all_own"></span></button>
+              </div>
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <button type="button" id="shared-copy-mine" class="btn btn-sm btn-outline-secondary"><i class="bi bi-files" aria-hidden="true"></i> <span data-i18n="providers.shared_copy_mine"></span></button>
+                <span class="small text-body-secondary" data-i18n="providers.shared_copy_mine_hint"></span>
+              </div>
+              <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th scope="col" data-i18n="providers.engine"></th>
+                      <th scope="col" data-i18n="providers.shared_key"></th>
+                      <th scope="col" data-i18n="providers.shared_policy"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="shared-rows"></tbody>
+                </table>
+              </div>
             </div>
           </section>
 
@@ -1905,6 +2092,7 @@
   <script src="/js/jobs.js"></script>
   <script src="/js/webhooks.js"></script>
   <script src="/js/settings.js"></script>
+  <script src="/js/providers.js"></script>
   <script src="/js/themes_editor.js"></script>
   <script src="/js/instances.js"></script>
   <script src="/js/clock_rules.js"></script>
@@ -1914,6 +2102,7 @@
   <script src="/js/today.js"></script>
   <script src="/js/clocks.js"></script>
   <script src="/js/shade.js"></script>
+  <script src="/js/glare.js"></script>
   <script src="/js/solar_system.js"></script>
   <script src="/js/fresh.js"></script>
   <script src="/js/changes.js"></script>

@@ -1,0 +1,264 @@
+"""Sun glare along a drive (app/core/glare.py): finding the two ends, and
+checking the drive between them.
+
+Both are POSTs although neither changes anything: an address in a URL would
+be kept by every log on the way."""
+from __future__ import annotations
+
+import re
+from datetime import date as Date
+from datetime import datetime , timedelta , timezone
+from typing import Annotated , Literal
+from zoneinfo import ZoneInfo
+
+from msgspec import Meta
+from starlette.requests import Request
+
+from app.apidocs import NoInput , Reply , route
+from app.apidocs import Request as RequestType
+from app.core import geocode , glare , outbound
+from app.models import places
+from app.roads import access as roads
+from app.roads.access import DEFAULT_ENGINE
+from app.roads.providers import ENGINES
+from app.roads.providers.base import Ask , Candidate , ProviderError
+from app.routes.helpers import Refused
+from app.routes.sun import FIRST_YEAR , LAST_YEAR
+
+ROUTES_MOST = 3
+# Two ends closer than this are the same place.
+SAME_SPOT_METERS = 20.0
+LEVELS: dict[ int , Literal[ "none" , "some" , "strong" ] ] = { glare.NONE: "none" , glare.SOME: "some" , glare.STRONG: "strong" }
+
+EngineChoice = Annotated[ str , Meta( max_length=20 , description="From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key." ) ]
+ClockTime = Annotated[ str , Meta( pattern=r"^(([01]\d|2[0-3]):[0-5]\d)?$" , description="HH:MM, 24-hour, on the clock where the drive starts." , extra={ "error": "the time must be HH:MM" } ) ]
+
+
+def minutes_of( clock: str ) -> int:
+    return int( clock[ :2 ] ) * 60 + int( clock[ 3: ] )
+
+
+def clock_of( minutes: int ) -> str:
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+class Spot( RequestType ):
+    lat: Annotated[ float , Meta( ge=-90 , le=90 ) ]
+    lon: Annotated[ float , Meta( ge=-180 , le=180 ) ]
+
+
+class RouteService( Reply ):
+    id: str
+    name: str
+
+
+class ServicesReply( Reply ):
+    services: Annotated[ list[ RouteService ] , Meta( description="osrm first when it is on." ) ]
+
+
+@route(
+    "GET /api/glare/services" , summary="Route services you can use" ,
+    tag="Glare" ,
+    description="The services that can plan a drive for you now: those that need no key, and those with a key of yours or a shared one." ,
+    mcp="glare_services" , read_only=True ,
+)
+def list_services( request: Request , body: NoInput ) -> ServicesReply:
+    mine = roads.access_for( request )
+    usable = [ RouteService( id=engine.id , name=engine.name ) for engine in ENGINES.values() if mine.usable( engine.id ) ]
+    usable.sort( key=lambda each: each.id != DEFAULT_ENGINE )
+    return ServicesReply( services=usable )
+
+
+class SearchAddresses( RequestType ):
+    q: Annotated[ str , Meta( max_length=200 , description="A street address, a city or a named place. At least 3 characters." ) ]
+
+
+class FoundAddress( Reply ):
+    name: str
+    lat: float
+    lon: float
+
+
+class SearchAddressesReply( Reply ):
+    addresses: list[ FoundAddress ]
+
+
+@route(
+    "POST /api/glare/search" , summary="Search for an address" ,
+    tag="Glare" , errors=( 409 , ) ,
+    description="Up to 8 addresses or places matching what you type, for either end of a drive. "
+    "It changes nothing. What you search for is sent to Photon, a public OpenStreetMap search." ,
+    mcp_note="Pass a result's lat and lon to glare_check." ,
+    mcp="glare_search_address" , read_only=True ,
+)
+def search_addresses( request: Request , body: SearchAddresses ) -> SearchAddressesReply:
+    words = " ".join( body.q.split() )
+    if len( words ) < 3:
+        raise Refused( 400 , "type at least 3 characters" )
+    try:
+        found = geocode.addresses( words )
+    except outbound.FetchError as error:
+        print( f"[glare] {error}" , flush=True )
+        raise Refused( 409 , "the address search did not answer; try again in a moment" ) from None
+    return SearchAddressesReply( addresses=[ FoundAddress( name=each.name , lat=each.lat , lon=each.lon ) for each in found ] )
+
+
+class CheckGlare( RequestType ):
+    start: Spot
+    end: Spot
+    date: Annotated[ str , Meta( max_length=10 , description="The day you leave, as YYYY-MM-DD. Left out, today where the drive starts." ) ] = ""
+    leave: Annotated[ ClockTime , Meta( description="When you leave, as HH:MM where the drive starts. Left out, now." ) ] = ""
+    engine: EngineChoice = DEFAULT_ENGINE
+    timezone: Annotated[ str , Meta( max_length=64 , description="The start's time zone, such as America/New_York. Left out, it is looked up." ) ] = ""
+    with_line: Annotated[ bool , Meta( description="Also answer each route's line, for drawing it on a map." ) ] = False
+
+
+class GlareStretch( Reply ):
+    """Sun height, sun direction and heading are those at its worst moment."""
+
+    begins: str
+    ends: str
+    level: Annotated[ Literal[ "some" , "strong" ] , Meta( description="strong: the sun within 15 degrees of straight ahead at its worst. some: within 30." ) ]
+    heading: Annotated[ float , Meta( description="The way you drive, in degrees clockwise from north." ) ]
+    sun_direction: float
+    sun_height: Annotated[ float , Meta( description="Degrees above the horizon." ) ]
+    angle: Annotated[ float , Meta( description="Degrees between straight ahead and the sun." ) ]
+
+
+class GlareAtTime( Reply ):
+    leave_at: str
+    strong_seconds: int
+    some_seconds: int
+
+
+class GlareOnDay( Reply ):
+    date: str
+    strong_seconds: int
+    some_seconds: int
+
+
+class GlareLine( Reply ):
+    level: Literal[ "none" , "some" , "strong" ]
+    points: Annotated[ list[ tuple[ float , float ] ] , Meta( description="Latitude and longitude, in the order driven." ) ]
+
+
+class GlareRoute( Reply ):
+    seconds: int
+    meters: int
+    arrives: str
+    strong_seconds: int
+    some_seconds: int
+    stretches: list[ GlareStretch ]
+    leave_times: Annotated[ list[ GlareAtTime ] , Meta( description="The same route left up to 3 hours earlier or later, every 15 minutes." ) ]
+    year: Annotated[ list[ GlareOnDay ] , Meta( description="The same route, clock time and weekday, every week of the year." ) ]
+    line: Annotated[ list[ GlareLine ] , Meta( description="Empty unless with_line." ) ]
+
+
+class CheckGlareReply( Reply ):
+    """Times are local to where the drive starts, with their offset from UTC."""
+
+    leaves: str
+    timezone: str
+    engine: str
+    engine_name: str
+    routes: Annotated[ list[ GlareRoute ] , Meta( description="The service's own order, best first: one, or up to three." ) ]
+
+
+def _zone( body: CheckGlare ) -> str:
+    if body.timezone:
+        if not places.known_timezone( body.timezone ):
+            raise Refused( 400 , "unknown time zone" )
+        return body.timezone
+    try:
+        found = geocode.timezone_at( body.start.lat , body.start.lon )
+    except outbound.FetchError as error:
+        print( f"[glare] {error}" , flush=True )
+        found = ""
+    if not places.known_timezone( found ):
+        raise Refused( 409 , "the time zone search did not answer; try again in a moment" )
+    return found
+
+
+def _candidates( request: Request , body: CheckGlare , leaving: datetime ) -> list[ Candidate ]:
+    mine = roads.access_for( request )
+    if not mine.usable( body.engine ):
+        raise Refused( 409 , mine.why_not( body.engine ) )
+    engine = ENGINES[ body.engine ]
+    ends = [ ( body.start.lat , body.start.lon ) , ( body.end.lat , body.end.lon ) ]
+    # Traffic is only known for a departure still to come.
+    ahead = leaving > datetime.now( timezone.utc ) + timedelta( minutes=1 )
+    ask = Ask( depart=leaving.strftime( "%Y-%m-%dT%H:%M:%SZ" ) if ahead and engine.id == "google" else "" )
+    try:
+        return roads.drive( mine , ends , engine.id , ask )
+    except ProviderError as error:
+        # The log keeps no more of an answer than its kind: some services
+        # repeat the coordinates in it.
+        print( f"[glare] {engine.id} planned no route: {re.sub( r'[-+]?[0-9]+[.][0-9]+' , '#' , str( error ) )[ :200 ]}" , flush=True )
+        raise Refused( 409 , f"{engine.name} did not plan this drive: {error}" ) from None
+
+
+def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zone: ZoneInfo , with_line: bool ) -> GlareRoute:
+    pieces = glare.cut( found.coords , found.times , found.seconds )
+    suns = glare.seen( pieces , leaving )
+    strong , some = glare.totals( pieces , suns )
+
+    def local( after: float ) -> str:
+        return ( leaving + timedelta( seconds=round( after ) ) ).astimezone( zone ).isoformat( timespec="seconds" )
+
+    return GlareRoute(
+        seconds=round( found.seconds ) ,
+        meters=round( found.meters ) ,
+        arrives=local( found.seconds ) ,
+        strong_seconds=strong ,
+        some_seconds=some ,
+        stretches=[
+            GlareStretch(
+                begins=local( each.start ) , ends=local( each.end ) , level="strong" if each.level == glare.STRONG else "some" ,
+                heading=round( each.heading , 1 ) , sun_direction=round( each.direction , 1 ) , sun_height=round( each.height , 1 ) , angle=round( each.angle , 1 ) ,
+            )
+            for each in glare.stretches( pieces , suns )
+        ] ,
+        leave_times=[
+            GlareAtTime( leave_at=at.astimezone( zone ).isoformat( timespec="seconds" ) , strong_seconds=strongly , some_seconds=partly )
+            for at , strongly , partly in glare.other_times( pieces , leaving )
+        ] ,
+        year=[ GlareOnDay( date=each.isoformat() , strong_seconds=strongly , some_seconds=partly ) for each , strongly , partly in glare.whole_year( pieces , day , minutes , zone ) ] ,
+        line=[
+            GlareLine( level=LEVELS[ sun.level ] , points=[ ( round( lat , 5 ) , round( lon , 5 ) ) for lat , lon in piece.line ] )
+            for piece , sun in zip( pieces , suns )
+        ] if with_line else [] ,
+    )
+
+
+@route(
+    "POST /api/glare/check" , summary="Check a drive for sun glare" ,
+    tag="Glare" , errors=( 409 , ) ,
+    description="Plans the drive and says when the sun will be in the driver's eyes on each way there, how that changes "
+    "with the time you leave, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and "
+    "clouds are not counted, nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service." ,
+    mcp="glare_check" , read_only=True ,
+)
+def check_glare( request: Request , body: CheckGlare ) -> CheckGlareReply:
+    if body.engine not in ENGINES:
+        raise Refused( 400 , "unknown route service" )
+    if glare.meters( ( body.start.lat , body.start.lon ) , ( body.end.lat , body.end.lon ) ) < SAME_SPOT_METERS:
+        raise Refused( 400 , "the start and the end are the same place" )
+    name = _zone( body )
+    zone = ZoneInfo( name )
+    now = datetime.now( zone )
+    try:
+        day = Date.fromisoformat( body.date ) if body.date else now.date()
+    except ValueError:
+        raise Refused( 400 , "date must be YYYY-MM-DD" ) from None
+    if not FIRST_YEAR <= day.year <= LAST_YEAR:
+        raise Refused( 400 , f"the year must be {FIRST_YEAR} to {LAST_YEAR}" )
+    minutes = minutes_of( body.leave ) if body.leave else now.hour * 60 + now.minute
+    leaving = glare.leaving_at( day , minutes , zone )
+    found = _candidates( request , body , leaving )[ :ROUTES_MOST ]
+    return CheckGlareReply(
+        leaves=leaving.astimezone( zone ).isoformat( timespec="seconds" ) ,
+        timezone=name ,
+        engine=body.engine ,
+        engine_name=ENGINES[ body.engine ].name ,
+        routes=[ _route( each , leaving , day , minutes , zone , body.with_line ) for each in found ] ,
+    )

@@ -32,7 +32,8 @@ const Globe = {
 
   // name is the prefix of the ids in index.html: <name>-globe holds the
   // picture, <name>-map picks satellite or streets, <name>-shading the night,
-  // <name>-near and <name>-far move. Answers null when it cannot be drawn,
+  // <name>-near and <name>-far move: near is close up, or the whole route on a
+  // globe that has one. Answers null when it cannot be drawn,
   // and says so in its place.
   async create( name ) {
     const holder = Dom.get( name + "-globe" );
@@ -76,7 +77,7 @@ class GlobeView {
       this.draw();
     } );
     this.scene.globe.enableLighting = shading.checked;
-    Dom.onPress( Dom.get( name + "-near" ) , () => this.goTo( 9000 ) );
+    Dom.onPress( Dom.get( name + "-near" ) , () => ( this.route ? this.goToRoute() : this.goTo( 9000 ) ) );
     Dom.onPress( Dom.get( name + "-far" ) , () => this.goTo( this.far() ) );
     new ResizeObserver( () => this.draw() ).observe( holder );
   }
@@ -122,14 +123,64 @@ class GlobeView {
     this.goTo( this.far() );
   }
 
+  // A drive, in the pieces it was answered in: [ { level , points } ],
+  // points being [ lat , lon ]. keepView leaves the camera where it is.
+  setRoute( pieces , keepView ) {
+    if ( this.lines ) this.scene.primitives.remove( this.lines );
+    this.lines = this.scene.primitives.add( new Cesium.PolylineCollection() );
+    this.points.removeAll();
+    const style = window.getComputedStyle( document.documentElement );
+    const color = ( name ) => Cesium.Color.fromCssColorString( style.getPropertyValue( name ).trim() );
+    const spots = ( points ) => points.map( ( [ lat , lon ] ) => Cesium.Cartesian3.fromDegrees( lon , lat ) );
+    // Neighbors of one level are one line, so no gap shows at their joints.
+    const runs = [];
+    pieces.forEach( ( piece ) => {
+      const last = runs[ runs.length - 1 ];
+      if ( last && last.level === piece.level ) last.points.push( ...piece.points.slice( 1 ) );
+      else runs.push( { level: piece.level , points: piece.points.slice() } );
+    } );
+    const whole = pieces.flatMap( ( piece ) => piece.points );
+    this.route = whole.length > 1 ? Cesium.BoundingSphere.fromPoints( spots( whole ) ) : null;
+    if ( !this.route ) {
+      this.draw();
+      return;
+    }
+    runs.forEach( ( run ) => this.lines.add( {
+      positions: spots( run.points ),
+      width: 9,
+      material: Cesium.Material.fromType( "PolylineOutline" , { color: color( "--glare-" + run.level ) , outlineColor: Cesium.Color.WHITE , outlineWidth: 3 } ),
+    } ) );
+    [ [ whole[ 0 ] , "#ffffff" ] , [ whole[ whole.length - 1 ] , "#111111" ] ].forEach( ( [ spot , fill ] ) => this.points.add( {
+      position: spots( [ spot ] )[ 0 ],
+      pixelSize: 12,
+      color: Cesium.Color.fromCssColorString( fill ),
+      outlineColor: Cesium.Color.fromCssColorString( fill === "#ffffff" ? "#111111" : "#ffffff" ),
+      outlineWidth: 3,
+    } ) );
+    const middle = Cesium.Cartographic.fromCartesian( this.route.center );
+    this.place = { lat: Cesium.Math.toDegrees( middle.latitude ) , lon: Cesium.Math.toDegrees( middle.longitude ) };
+    if ( keepView ) this.draw();
+    else this.goToRoute();
+  }
+
+  goToRoute() {
+    Dom.movedOnPurpose();
+    this.widget.camera.cancelFlight();
+    this.goTo( Math.min( this.far() , Math.max( 1500 , this.route.radius * 1.15 / Math.tan( this.reach() ) ) ) );
+  }
+
   // How high to stand for the whole Earth to fit the frame's shorter side,
   // with some room. The view's angle is along the longer one.
   far() {
+    const radius = Cesium.Ellipsoid.WGS84.maximumRadius;
+    return Math.min( Globe.farthest , radius / Math.sin( this.reach() ) - radius );
+  }
+
+  // Half the angle seen across the frame's shorter side, a little less.
+  reach() {
     const { clientWidth , clientHeight } = this.widget.canvas;
     const short = Math.min( clientWidth , clientHeight ) / ( Math.max( clientWidth , clientHeight ) || 1 ) || 1;
-    const half = Math.atan( Math.tan( this.scene.camera.frustum.fov / 2 ) * short * 0.9 );
-    const radius = Cesium.Ellipsoid.WGS84.maximumRadius;
-    return Math.min( Globe.farthest , radius / Math.sin( half ) - radius );
+    return Math.atan( Math.tan( this.scene.camera.frustum.fov / 2 ) * short * 0.9 );
   }
 
   goTo( height ) {

@@ -323,6 +323,46 @@ files:
   # An upload that has had nothing new for this long is removed.
   abandoned_upload_hours: 24       # [live]
 
+# The routing engines: services asked for the time, distance and line of a
+# drive, for the Glare screen. OSRM needs no key and is the default. Everyone
+# enters their own API keys on the Providers card (kept sealed on their
+# account); the keys the owner shares with everyone are in provider_keys,
+# below.
+providers:
+  # Valhalla, no key. The FOSSGIS public server is free for light use; point
+  # this at your own Valhalla to use it more. Empty switches it off. [live]
+  valhalla_url: "https://valhalla1.openstreetmap.de"
+
+  # OSRM, no key. The public demo server is free for light use. Empty
+  # switches it off. [live]
+  osrm_url: "https://router.project-osrm.org"
+
+  # OpenRouteService's address (it needs a key as well). Change it only for
+  # a self-hosted one. [live]
+  ors_url: "https://api.heigit.org/openrouteservice"
+
+  # GraphHopper's address. The hosted one needs a key; a self-hosted one
+  # needs none. [live]
+  graphhopper_url: "https://graphhopper.com/api/1"
+
+  # How long to wait for an engine's answer, in seconds. One that is slower
+  # is left out of that answer. 3-120. [live]
+  timeout_s: 20
+
+# [live] The owner's shared API keys for the routing engines: the ones set on
+# the Providers card's shared-keys section, written here when they are saved so
+# a fresh install or a restore picks them up. A key typed here by hand works
+# too. Empty means none. Each person's own keys are not here: they stay on
+# their account. This file holds secrets now -- keep it private (it is never
+# committed) and the Settings screen never shows these values.
+provider_keys:
+  ors: ""
+  graphhopper: ""
+  tomtom: ""
+  mapbox: ""
+  google: ""
+  here: ""
+
 # Moving one account to another instance of this app (ProjectPortal's "Move to
 # another instance"): the portal exports a bundle here and imports it there.
 transfer:

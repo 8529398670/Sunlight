@@ -2302,6 +2302,307 @@
         "destructiveHint": true,
         "openWorldHint": false,
         "readOnlyHint": false,
+        "title": "Delete a drive"
+      },
+      "description": "Takes a drive off your list. It can be restored for ten minutes; after that it is gone. drives_restore brings it back.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "drive_id": {
+            "description": "The drive's id, from GET /api/drives (drives_list over MCP).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "drive_id"
+        ],
+        "type": "object"
+      },
+      "name": "drives_delete",
+      "route": "POST /api/drives/{drive_id}/delete",
+      "title": "Delete a drive"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete a drive, for many at once"
+      },
+      "description": "Runs drives_delete once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "One entry per thing to change: its id, and any field that differs from shared.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "drive_id": {
+                  "description": "The drive's id, from GET /api/drives (drives_list over MCP).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "drive_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "shared": {
+            "additionalProperties": false,
+            "description": "Fields every item gets, unless the item sets its own.",
+            "properties": {},
+            "type": "object"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "name": "drives_delete_bulk",
+      "route": "POST /api/bulk/drives/delete",
+      "title": "Delete a drive, for many at once"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List your drives"
+      },
+      "description": "The drives you saved, by name, a page at a time. Pass a drive's start, end, leave and engine to glare_check.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 200,
+            "description": "Rows to return. Default 200.",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "description": "Rows to skip: the next value of the previous page.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "drives_list",
+      "route": "GET /api/drives",
+      "title": "List your drives"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Rename a drive"
+      },
+      "description": "Changes what you call it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "drive_id": {
+            "description": "The drive's id, from GET /api/drives (drives_list over MCP).",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "drive_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "drives_rename",
+      "route": "POST /api/drives/{drive_id}/rename",
+      "title": "Rename a drive"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Restore a deleted drive"
+      },
+      "description": "Puts back a drive you deleted in the last ten minutes.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "drive_id": {
+            "description": "The drive's id, from GET /api/drives (drives_list over MCP).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "drive_id"
+        ],
+        "type": "object"
+      },
+      "name": "drives_restore",
+      "route": "POST /api/drives/{drive_id}/restore",
+      "title": "Restore a deleted drive"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Restore a deleted drive, for many at once"
+      },
+      "description": "Runs drives_restore once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "One entry per thing to change: its id, and any field that differs from shared.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "drive_id": {
+                  "description": "The drive's id, from GET /api/drives (drives_list over MCP).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "drive_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "shared": {
+            "additionalProperties": false,
+            "description": "Fields every item gets, unless the item sets its own.",
+            "properties": {},
+            "type": "object"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "name": "drives_restore_bulk",
+      "route": "POST /api/bulk/drives/restore",
+      "title": "Restore a deleted drive, for many at once"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Save a drive"
+      },
+      "description": "Adds a drive to your list, up to 50.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "properties": {
+              "lat": {
+                "maximum": 90,
+                "minimum": -90,
+                "type": "number"
+              },
+              "lon": {
+                "maximum": 180,
+                "minimum": -180,
+                "type": "number"
+              },
+              "name": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "lat",
+              "lon",
+              "name"
+            ],
+            "type": "object"
+          },
+          "engine": {
+            "default": "osrm",
+            "description": "From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key.",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "leave": {
+            "description": "HH:MM, 24-hour, on the clock where the drive starts.",
+            "minLength": 5,
+            "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d)?$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "start": {
+            "properties": {
+              "lat": {
+                "maximum": 90,
+                "minimum": -90,
+                "type": "number"
+              },
+              "lon": {
+                "maximum": 180,
+                "minimum": -180,
+                "type": "number"
+              },
+              "name": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "lat",
+              "lon",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "end",
+          "leave",
+          "name",
+          "start"
+        ],
+        "type": "object"
+      },
+      "name": "drives_save",
+      "route": "POST /api/drives",
+      "title": "Save a drive"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
         "title": "Delete a file"
       },
       "description": "Move one of your files to the bin. It can be restored for ten minutes; after that it is gone. files_restore brings it back.",
@@ -2643,6 +2944,137 @@
       "name": "files_start_upload",
       "route": "POST /api/files",
       "title": "Start uploading a file"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Check a drive for sun glare"
+      },
+      "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there, how that changes with the time you leave, and which weeks of the year are worst. It changes nothing. Hills, buildings, trees and clouds are not counted, nor is traffic, except by Google for a drive still to come. The two ends are sent to the route service.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "The day you leave, as YYYY-MM-DD. Left out, today where the drive starts.",
+            "maxLength": 10,
+            "type": "string"
+          },
+          "end": {
+            "properties": {
+              "lat": {
+                "maximum": 90,
+                "minimum": -90,
+                "type": "number"
+              },
+              "lon": {
+                "maximum": 180,
+                "minimum": -180,
+                "type": "number"
+              }
+            },
+            "required": [
+              "lat",
+              "lon"
+            ],
+            "type": "object"
+          },
+          "engine": {
+            "default": "osrm",
+            "description": "From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key.",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "leave": {
+            "description": "When you leave, as HH:MM where the drive starts. Left out, now.",
+            "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d)?$",
+            "type": "string"
+          },
+          "start": {
+            "properties": {
+              "lat": {
+                "maximum": 90,
+                "minimum": -90,
+                "type": "number"
+              },
+              "lon": {
+                "maximum": 180,
+                "minimum": -180,
+                "type": "number"
+              }
+            },
+            "required": [
+              "lat",
+              "lon"
+            ],
+            "type": "object"
+          },
+          "timezone": {
+            "description": "The start's time zone, such as America/New_York. Left out, it is looked up.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "with_line": {
+            "description": "Also answer each route's line, for drawing it on a map.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "end",
+          "start"
+        ],
+        "type": "object"
+      },
+      "name": "glare_check",
+      "route": "POST /api/glare/check",
+      "title": "Check a drive for sun glare"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Search for an address"
+      },
+      "description": "Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Photon, a public OpenStreetMap search. Pass a result's lat and lon to glare_check.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "description": "A street address, a city or a named place. At least 3 characters.",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "type": "object"
+      },
+      "name": "glare_search_address",
+      "route": "POST /api/glare/search",
+      "title": "Search for an address"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Route services you can use"
+      },
+      "description": "The services that can plan a drive for you now: those that need no key, and those with a key of yours or a shared one.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "glare_services",
+      "route": "GET /api/glare/services",
+      "title": "Route services you can use"
     },
     {
       "adminOnly": false,
@@ -3241,6 +3673,51 @@
       "name": "revoke_my_session_bulk",
       "route": "POST /api/bulk/account/sessions/revoke",
       "title": "Sign out one of your devices, for many at once"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Test a routing engine"
+      },
+      "description": "Asks the engine for a short drive in Ohio (Columbus to Delaware) with the key your drives would use, and says whether it answered. Not cached, so it spends one request.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "description": "The engine: valhalla, osrm, ors, graphhopper, tomtom, here, mapbox, google.",
+            "pattern": "^(valhalla|osrm|ors|graphhopper|tomtom|here|mapbox|google)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine"
+        ],
+        "type": "object"
+      },
+      "name": "routing_engine_test",
+      "route": "POST /api/providers/{engine}/test",
+      "title": "Test a routing engine"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Routing providers and your keys"
+      },
+      "description": "Every routing engine the Glare screen can ask for a drive: whether you have your own key (never the key itself), whether the owner shares one, which key your drives use, and whether it can be asked now. OSRM needs no key and is the default.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "routing_engines",
+      "route": "GET /api/providers",
+      "title": "Routing providers and your keys"
     },
     {
       "adminOnly": false,

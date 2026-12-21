@@ -1,9 +1,14 @@
-"""Finding a place by name or postal code, through Open-Meteo's free search.
-It needs no key, and gives each place its time zone, which the sun screens
-need as much as its coordinates."""
+"""Finding places. Neither service needs a key.
+
+- search: a city or postal code, through Open-Meteo. It gives each place its
+  time zone, which the sun screens need as much as its coordinates.
+- addresses: a street address or a named place, through Photon, for the ends
+  of a drive. It has no time zones; timezone_at asks Open-Meteo for one.
+"""
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
@@ -12,6 +17,9 @@ from app.core import outbound
 
 HOST = "geocoding-api.open-meteo.com"
 RESULTS_MOST = 8
+ADDRESS_HOST = "photon.komoot.io"
+ZONE_HOST = "api.open-meteo.com"
+ZONES_MOST = 2000
 
 
 @dataclass
@@ -65,6 +73,63 @@ def search( words: str ) -> list[ Found ]:
             continue
         found.append( place )
     return found[ :RESULTS_MOST ]
+
+
+@dataclass
+class Address:
+    name: str
+    lat: float
+    lon: float
+
+
+def _address_name( row: dict[ str , Any ] ) -> str:
+    """"Union Terminal, 1301 Western Avenue, Cincinnati, Ohio, United States"."""
+    street = " ".join( str( row.get( part ) or "" ) for part in ( "housenumber" , "street" ) ).strip()
+    parts = [ str( row.get( "name" ) or "" ) , street , str( row.get( "city" ) or "" ) , str( row.get( "state" ) or "" ) , str( row.get( "country" ) or "" ) ]
+    return ", ".join( dict.fromkeys( part for part in parts if part ) )[ :200 ]
+
+
+def addresses( words: str ) -> list[ Address ]:
+    body , _ = outbound.fetch( ADDRESS_HOST , "/api/?" + urlencode( { "q": words , "limit": RESULTS_MOST , "lang": "en" } ) )
+    try:
+        rows = json.loads( body ).get( "features" ) or []
+    except ( ValueError , AttributeError ):
+        raise outbound.FetchError( f"{ADDRESS_HOST} sent something unreadable" ) from None
+    found: list[ Address ] = []
+    for row in rows:
+        try:
+            lon , lat = row[ "geometry" ][ "coordinates" ][ :2 ]
+            address = Address( _address_name( row[ "properties" ] ) , round( float( lat ) , 5 ) , round( float( lon ) , 5 ) )
+        except ( KeyError , TypeError , ValueError , AttributeError ):
+            continue
+        # The same building is often listed as several things.
+        if address.name and all( each.name != address.name for each in found ):
+            found.append( address )
+    return found
+
+
+_zones: dict[ tuple[ float , float ] , str ] = {}
+_zones_lock = threading.Lock()
+
+
+def timezone_at( lat: float , lon: float ) -> str:
+    """The IANA time zone at a point. Only the point rounded to a tenth of a
+    degree is sent, about 10 km, so near a zone's edge it can be the one next
+    door."""
+    spot = ( round( lat , 1 ) , round( lon , 1 ) )
+    with _zones_lock:
+        if spot in _zones:
+            return _zones[ spot ]
+    body , _ = outbound.fetch( ZONE_HOST , "/v1/forecast?" + urlencode( { "latitude": spot[ 0 ] , "longitude": spot[ 1 ] , "timezone": "auto" } ) )
+    try:
+        zone = str( json.loads( body )[ "timezone" ] )
+    except ( ValueError , KeyError , TypeError ):
+        raise outbound.FetchError( f"{ZONE_HOST} sent something unreadable" ) from None
+    with _zones_lock:
+        if len( _zones ) >= ZONES_MOST:
+            _zones.clear()
+        _zones[ spot ] = zone
+    return zone
 
 
 # What people type after the comma for a US state.
