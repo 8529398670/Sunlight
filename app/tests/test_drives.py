@@ -65,6 +65,10 @@ class Check( RoutesTestCase ):
         self.assertEqual( [ len( levels ) for levels in there[ "day_levels" ] ] , [ 90 ] * 288 )
         self.assertEqual( len( there[ "day" ] ) , 1 )
         self.assertTrue( there[ "day" ][ 0 ][ "leave_from" ] < there[ "day" ][ 0 ][ "strong_from" ] < reply[ "leaves" ] )
+        # Its year, whatever time it is left: evenings near the equinoxes.
+        self.assertEqual( { each[ "worst_at" ][ 5:7 ] for each in there[ "seasons" ] } , { "03" , "09" } )
+        self.assertTrue( all( each[ "leave_from" ] > "15:00" for each in there[ "seasons" ] ) )
+        self.assertEqual( [ len( levels ) for levels in there[ "year_levels" ] ] , [ 144 ] * len( there[ "year" ] ) )
         # Driving back is into the sunrise.
         self.assertIn( "T07:" , back[ "day" ][ 0 ][ "worst_at" ] )
 
@@ -111,7 +115,7 @@ class Check( RoutesTestCase ):
 
     def test_the_line_is_left_out_unless_asked_for( self ) -> None:
         route = self.check()[ 1 ][ "routes" ][ 0 ]
-        self.assertEqual( ( route[ "line" ] , route[ "day_levels" ] ) , ( [] , [] ) )
+        self.assertEqual( ( route[ "line" ] , route[ "day_levels" ] , route[ "year_levels" ] ) , ( [] , [] , [] ) )
         self.assertEqual( { len( leg[ "year_levels" ] ) for leg in route[ "legs" ] } , { 0 } )
 
     def test_a_known_time_zone_is_not_looked_up( self ) -> None:

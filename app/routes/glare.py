@@ -155,12 +155,12 @@ class GlareWindow( Reply ):
 
 
 class GlareSeason( Reply ):
-    """A part of the year in which a leg has at least half of its worst
-    glare, from one day of every week."""
+    """A part of the year in which a leg, or the whole drive, has at least
+    half of its worst glare, from one day of every week."""
 
     first_day: str
     last_day: Annotated[ str , Meta( description="Before first_day when the season goes on over the new year." ) ]
-    level: Annotated[ Literal[ "some" , "strong" ] , Meta( description="The glare it is a season of. some only on a leg that never has strong glare." ) ]
+    level: Annotated[ Literal[ "some" , "strong" ] , Meta( description="The glare it is a season of. some only where there is never strong glare." ) ]
     leave_from: Annotated[ ClockTime , Meta( description="The earliest time of leaving that gives it on any of those days, as HH:MM. The times move with the season." ) ]
     leave_to: ClockTime
     worst_at: Annotated[ str , Meta( description="The day and time of leaving with the most glare, and of equals the one with the sun closest to straight ahead." ) ]
@@ -207,6 +207,8 @@ class GlareRoute( Reply ):
     day: Annotated[ list[ GlareWindow ] , Meta( description="The times to avoid leaving on that whole day. Leaving at any other time has no glare, or under half a minute." ) ]
     day_levels: Annotated[ list[ str ] , Meta( description="Empty unless with_line. The same route left at every 5 minutes of the day, from 00:00: one digit for each piece of line, 0 none, 1 some, 2 strong." ) ]
     year: Annotated[ list[ GlareOnDay ] , Meta( description="The same route, clock time and weekday, every week of the year." ) ]
+    seasons: Annotated[ list[ GlareSeason ] , Meta( description="The parts of the year to avoid on this route, whatever time you leave, the worst first. Empty when it has none, or under half a minute." ) ]
+    year_levels: Annotated[ list[ str ] , Meta( description="Empty unless with_line. For each day in year, one digit for leaving at every 10 minutes from 00:00: 0 no glare, 1 some, 2 strong for under half as long as at the route's worst, 3 strong for half as long or more." ) ]
     line: Annotated[ list[ GlareLine ] , Meta( description="Empty unless with_line." ) ]
 
 
@@ -311,6 +313,8 @@ def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zo
         )
 
     ways = glare.legs( pieces )
+    years = glare.leg_years( pieces , ways , day , zone )
+    whole = glare.drive_year( years )
     return GlareRoute(
         seconds=round( found.seconds ) ,
         meters=round( found.meters ) ,
@@ -328,10 +332,12 @@ def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zo
             GlareAtTime( leave_at=at.astimezone( zone ).isoformat( timespec="seconds" ) , strong_seconds=strongly , some_seconds=partly )
             for at , strongly , partly in glare.other_times( pieces , leaving )
         ] ,
-        legs=[ leg( each , year ) for each , year in zip( ways , glare.leg_years( pieces , ways , day , zone ) ) ] ,
+        legs=[ leg( each , year ) for each , year in zip( ways , years ) ] ,
         day=[ window( each ) for each in glare.windows( pieces , rows ) ] ,
         day_levels=rows if with_line else [] ,
         year=[ GlareOnDay( date=each.isoformat() , strong_seconds=strongly , some_seconds=partly ) for each , strongly , partly in glare.whole_year( pieces , day , minutes , zone ) ] ,
+        seasons=[ season( each ) for each in glare.seasons( glare.whole_leg( pieces ) , whole ) ] ,
+        year_levels=glare.drive_levels( whole ) if with_line else [] ,
         line=[
             GlareLine( level=LEVELS[ sun.level ] , points=[ ( round( lat , 5 ) , round( lon , 5 ) ) for lat , lon in piece.line ] )
             for piece , sun in zip( pieces , suns )

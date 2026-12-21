@@ -16,6 +16,7 @@ import math
 from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import date , datetime , timedelta , timezone
+from functools import reduce
 from zoneinfo import ZoneInfo
 
 import astronomy
@@ -509,14 +510,34 @@ def leg_years( pieces: list[ Piece ] , ways: list[ Leg ] , day: date , zone: Zon
     return found
 
 
+def whole_leg( pieces: list[ Piece ] ) -> Leg:
+    """The whole drive as one leg."""
+    return Leg( 0 , len( pieces ) , sum( each.seconds for each in pieces ) , 0.0 , 0.0 )
+
+
+def drive_year( years: list[ list[ list[ Moment ] ] ] ) -> list[ list[ Moment ] ]:
+    """What leg_years says of every leg, added up to the whole drive. The
+    angle is that of the leg with the most glare."""
+    found = []
+    for week in zip( *years ):
+        times: dict[ int , list[ Moment ] ] = {}
+        for each in ( moment for row in week for moment in row ):
+            times.setdefault( each.minutes , [] ).append( each )
+        found.append( [
+            Moment( same[ 0 ].day , minutes , sum( each.strong for each in same ) , sum( each.some for each in same ) , reduce( _worse , same ).angle )
+            for minutes , same in sorted( times.items() )
+        ] )
+    return found
+
+
 def _worse( a: Moment , b: Moment ) -> Moment:
     # Of equals, the one with the sun closest to straight ahead.
     return max( a , b , key=lambda each: ( each.strong * 2 + each.some , -each.angle ) )
 
 
 def seasons( leg: Leg , year: list[ list[ Moment ] ] ) -> list[ Season ]:
-    """The parts of the year to avoid on a leg, the worst first: those with
-    at least SEASON_SHARE of the most strong glare it ever has, or of the most
+    """The parts of the year to avoid on a leg, or on the whole drive as one,
+    the worst first: those with at least SEASON_SHARE of the most strong glare it ever has, or of the most
     glare when it never has strong."""
     glimpse = min( WINDOW_SECONDS , leg.seconds / 2 )
     level = STRONG if any( each.strong >= glimpse for row in year for each in row ) else SOME
@@ -575,13 +596,24 @@ def _both( a: Season , b: Season ) -> Season:
     return Season( a.first , b.last , a.level , min( a.earliest , b.earliest ) , max( a.latest , b.latest ) , _worse( a.worst , b.worst ) )
 
 
+def drive_levels( year: list[ list[ Moment ] ] ) -> list[ str ]:
+    """As year_levels, for the whole drive, but 3 is at least SEASON_SHARE of
+    the most strong glare it ever has: half of a long drive never has any."""
+    return _digits( year , SEASON_SHARE * max( ( each.strong for row in year for each in row ) , default=0.0 ) )
+
+
 def year_levels( leg: Leg , year: list[ list[ Moment ] ] ) -> list[ str ]:
     """A digit for every YEAR_STEP_MINUTES of each of the days: 0 no glare, 1
     some, 2 strong on under half of the leg, 3 on half of it or more."""
+    return _digits( year , leg.seconds / 2 )
+
+
+def _digits( year: list[ list[ Moment ] ] , most: float ) -> list[ str ]:
+    """3 is for that many seconds of strong glare or more."""
     rows = []
     for row in year:
         digits = [ "0" ] * ( 24 * 60 // YEAR_STEP_MINUTES )
         for each in row:
-            digits[ each.minutes // YEAR_STEP_MINUTES ] = "1" if not each.strong else "3" if each.strong * 2 >= leg.seconds - 0.01 else "2"
+            digits[ each.minutes // YEAR_STEP_MINUTES ] = "1" if not each.strong else "3" if each.strong >= most - 0.01 else "2"
         rows.append( "".join( digits ) )
     return rows

@@ -13134,7 +13134,7 @@
                                         "type": "string"
                                       },
                                       "level": {
-                                        "description": "The glare it is a season of. some only on a leg that never has strong glare.",
+                                        "description": "The glare it is a season of. some only where there is never strong glare.",
                                         "enum": [
                                           "some",
                                           "strong"
@@ -13239,6 +13239,61 @@
                           "meters": {
                             "type": "integer"
                           },
+                          "seasons": {
+                            "description": "The parts of the year to avoid on this route, whatever time you leave, the worst first. Empty when it has none, or under half a minute.",
+                            "items": {
+                              "properties": {
+                                "first_day": {
+                                  "type": "string"
+                                },
+                                "last_day": {
+                                  "description": "Before first_day when the season goes on over the new year.",
+                                  "type": "string"
+                                },
+                                "leave_from": {
+                                  "description": "The earliest time of leaving that gives it on any of those days, as HH:MM. The times move with the season.",
+                                  "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d)?$",
+                                  "type": "string"
+                                },
+                                "leave_to": {
+                                  "description": "HH:MM, 24-hour, on the clock where the drive starts.",
+                                  "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d)?$",
+                                  "type": "string"
+                                },
+                                "level": {
+                                  "description": "The glare it is a season of. some only where there is never strong glare.",
+                                  "enum": [
+                                    "some",
+                                    "strong"
+                                  ],
+                                  "type": "string"
+                                },
+                                "some_seconds": {
+                                  "type": "integer"
+                                },
+                                "strong_seconds": {
+                                  "description": "At the worst time.",
+                                  "type": "integer"
+                                },
+                                "worst_at": {
+                                  "description": "The day and time of leaving with the most glare, and of equals the one with the sun closest to straight ahead.",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "first_day",
+                                "last_day",
+                                "leave_from",
+                                "leave_to",
+                                "level",
+                                "some_seconds",
+                                "strong_seconds",
+                                "worst_at"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
                           "seconds": {
                             "type": "integer"
                           },
@@ -13321,6 +13376,13 @@
                               "type": "object"
                             },
                             "type": "array"
+                          },
+                          "year_levels": {
+                            "description": "Empty unless with_line. For each day in year, one digit for leaving at every 10 minutes from 00:00: 0 no glare, 1 some, 2 strong for under half as long as at the route's worst, 3 strong for half as long or more.",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
                           }
                         },
                         "required": [
@@ -13331,11 +13393,13 @@
                           "legs",
                           "line",
                           "meters",
+                          "seasons",
                           "seconds",
                           "some_seconds",
                           "stretches",
                           "strong_seconds",
-                          "year"
+                          "year",
+                          "year_levels"
                         ],
                         "type": "object"
                       },

@@ -662,8 +662,7 @@
                     <input id="glare-time" class="form-control w-auto" type="time" required data-i18n-attr="aria-label:glare.time_exact" />
                   </div>
                   <input id="glare-slider" class="form-range d-block" type="range" min="0" max="1435" step="5" />
-                  <canvas id="glare-strip" class="glare-strip" width="288" height="1" aria-hidden="true" hidden></canvas>
-                  <div id="glare-hours" class="glare-hours small text-body-secondary" aria-hidden="true"></div>
+                  <div id="glare-slider-hours" class="glare-hours glare-hours-slider small text-body-secondary" aria-hidden="true"></div>
                 </div>
                 </div>
                 <p id="glare-no-service" class="alert alert-warning mt-3 mb-0" data-i18n="glare.no_service" hidden></p>
@@ -677,47 +676,74 @@
               </form>
             </div>
           </section>
-          <section id="glare-drives-card" class="card" hidden>
+          <details id="glare-drives-card" class="card card-collapse" open hidden>
+            <summary class="card-header"><h3 class="card-title" data-i18n="glare.drives_heading"></h3></summary>
             <div class="card-body">
-              <h3 class="card-title" data-i18n="glare.drives_heading"></h3>
               <ul id="glare-drives" class="list-group"></ul>
             </div>
-          </section>
+          </details>
+          <!-- The worst times of the day, then of the year. The rest is folded. -->
           <div id="glare-answer" hidden>
-            <section class="card">
-              <div class="card-body" aria-live="polite">
-                <h3 id="glare-headline" class="card-title"></h3>
-                <p id="glare-when" class="mb-2"></p>
-                <p id="glare-clouds" class="mb-2" hidden></p>
-                <p class="form-text mb-0" data-i18n="glare.not_counted"></p>
+            <section id="glare-routes-card" class="card" hidden>
+              <div class="card-body">
+                <h3 id="glare-routes-heading" class="card-title"></h3>
+                <div id="glare-routes" class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-2"></div>
               </div>
             </section>
             <section class="card">
               <div class="card-body">
                 <h3 id="glare-day-heading" class="card-title"></h3>
-                <p id="glare-times-best" class="card-text"></p>
                 <div id="glare-windows" class="list-group mb-3"></div>
-                <div id="glare-times" class="glare-bars glare-bars-day" role="group" aria-labelledby="glare-day-heading"></div>
-                <div id="glare-times-ends" class="d-flex justify-content-between small text-body-secondary" aria-hidden="true"></div>
-                <p id="glare-times-note" class="fw-semibold mt-2 mb-0"></p>
-              </div>
-            </section>
-            <section id="glare-routes-card" class="card" hidden>
-              <div class="card-body">
-                <h3 class="card-title" data-i18n="glare.routes_heading"></h3>
-                <div id="glare-routes" class="row row-cols-1 row-cols-md-3 g-3"></div>
-              </div>
-            </section>
-            <section class="card">
-              <div class="card-body">
-                <h3 class="card-title" data-i18n="glare.legs_heading"></h3>
-                <p class="card-text" data-i18n="glare.legs_about"></p>
-                <ol id="glare-legs" class="list-unstyled row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 mb-0"></ol>
+                <div id="glare-times-chart">
+                  <div id="glare-times" class="glare-bars glare-bars-day" role="group" aria-labelledby="glare-day-heading"></div>
+                  <div id="glare-hours" class="glare-hours small text-body-secondary" aria-hidden="true"></div>
+                  <p id="glare-times-note" class="fw-semibold mb-2"></p>
+                </div>
+                <p id="glare-times-best" class="card-text"></p>
+                <div class="d-flex flex-wrap gap-3 small">
+                  <span class="d-inline-flex align-items-center gap-1"><i class="sun-key glare-key-strong" aria-hidden="true"></i><span data-i18n="glare.key_strong"></span></span>
+                  <span class="d-inline-flex align-items-center gap-1"><i class="sun-key glare-key-some" aria-hidden="true"></i><span data-i18n="glare.key_some"></span></span>
+                  <span class="d-inline-flex align-items-center gap-1"><i class="sun-key glare-key-none" aria-hidden="true"></i><span data-i18n="glare.key_none"></span></span>
+                </div>
               </div>
             </section>
             <section class="card">
               <div class="card-body">
-                <h3 class="card-title" data-i18n="glare.map_heading"></h3>
+                <h3 id="glare-year-heading" class="card-title"></h3>
+                <div id="glare-seasons" class="list-group"></div>
+                <button id="glare-seasons-more" type="button" class="btn btn-sm btn-outline-secondary mt-2" hidden></button>
+                <div id="glare-year-map" class="mt-3"></div>
+              </div>
+            </section>
+            <details id="glare-drive-fold" class="card card-collapse">
+              <summary class="card-header">
+                <h3 id="glare-drive-heading" class="card-title"></h3>
+                <span id="glare-headline" aria-live="polite"></span>
+              </summary>
+              <div class="card-body">
+                <p id="glare-when" class="mb-2"></p>
+                <p id="glare-clouds" class="mb-2" hidden></p>
+                <div id="glare-stretches-part" class="my-3" hidden>
+                  <h4 class="h6" data-i18n="glare.stretches_heading"></h4>
+                  <div class="table-responsive">
+                    <table id="glare-stretches" class="table align-middle mb-0">
+                      <thead><tr>
+                        <th scope="col" data-i18n="glare.table_time"></th>
+                        <th scope="col" data-i18n="glare.table_level"></th>
+                        <th scope="col" data-i18n="glare.table_heading"></th>
+                        <th scope="col" data-i18n="glare.table_sun"></th>
+                        <th scope="col" data-i18n="glare.table_height"></th>
+                      </tr></thead>
+                      <tbody></tbody>
+                    </table>
+                  </div>
+                </div>
+                <p class="form-text mb-0" data-i18n="glare.not_counted"></p>
+              </div>
+            </details>
+            <details id="glare-map-fold" class="card card-collapse">
+              <summary class="card-header"><h3 class="card-title" data-i18n="glare.map_heading"></h3></summary>
+              <div class="card-body">
                 <div class="d-flex flex-wrap gap-3 small mb-3">
                   <span class="d-inline-flex align-items-center gap-1"><i class="sun-key glare-key-strong" aria-hidden="true"></i><span data-i18n="glare.key_strong"></span></span>
                   <span class="d-inline-flex align-items-center gap-1"><i class="sun-key glare-key-some" aria-hidden="true"></i><span data-i18n="glare.key_some"></span></span>
@@ -743,33 +769,14 @@
                 </div>
                 <p class="form-text mb-0 mt-2" data-i18n="glare.map_hint"></p>
               </div>
-            </section>
-            <section id="glare-stretches-card" class="card" hidden>
+            </details>
+            <details id="glare-legs-fold" class="card card-collapse">
+              <summary class="card-header"><h3 class="card-title" data-i18n="glare.legs_heading"></h3></summary>
               <div class="card-body">
-                <h3 class="card-title" data-i18n="glare.stretches_heading"></h3>
-                <div class="table-responsive">
-                  <table id="glare-stretches" class="table align-middle mb-0">
-                    <thead><tr>
-                      <th scope="col" data-i18n="glare.table_time"></th>
-                      <th scope="col" data-i18n="glare.table_level"></th>
-                      <th scope="col" data-i18n="glare.table_heading"></th>
-                      <th scope="col" data-i18n="glare.table_sun"></th>
-                      <th scope="col" data-i18n="glare.table_height"></th>
-                    </tr></thead>
-                    <tbody></tbody>
-                  </table>
-                </div>
+                <p class="card-text" data-i18n="glare.legs_about"></p>
+                <ol id="glare-legs" class="list-unstyled row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 mb-0"></ol>
               </div>
-            </section>
-            <section class="card">
-              <div class="card-body">
-                <h3 class="card-title" data-i18n="glare.year_heading"></h3>
-                <p id="glare-year-about" class="card-text"></p>
-                <div id="glare-year" class="glare-bars glare-bars-year" role="group" data-i18n-attr="aria-label:glare.year_heading"></div>
-                <div id="glare-year-ends" class="d-flex justify-content-between small text-body-secondary" aria-hidden="true"></div>
-                <p id="glare-year-note" class="fw-semibold mt-2 mb-0"></p>
-              </div>
-            </section>
+            </details>
           </div>
         </section>
 

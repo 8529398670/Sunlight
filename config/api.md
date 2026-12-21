@@ -4967,7 +4967,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `routes[].legs[].year[].last_day` | string | yes |  | Before first_day when the season goes on over the new year. |
 | `routes[].legs[].year[].leave_from` | string | yes |  | The earliest time of leaving that gives it on any of those days, as HH:MM. The times move with the season. |
 | `routes[].legs[].year[].leave_to` | string | yes |  | HH:MM, 24-hour, on the clock where the drive starts. |
-| `routes[].legs[].year[].level` | string | yes | one of `some`, `strong` | The glare it is a season of. some only on a leg that never has strong glare. |
+| `routes[].legs[].year[].level` | string | yes | one of `some`, `strong` | The glare it is a season of. some only where there is never strong glare. |
 | `routes[].legs[].year[].some_seconds` | integer | yes |  |  |
 | `routes[].legs[].year[].strong_seconds` | integer | yes |  | At the worst time. |
 | `routes[].legs[].year[].worst_at` | string | yes |  | The day and time of leaving with the most glare, and of equals the one with the sun closest to straight ahead. |
@@ -4976,6 +4976,15 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `routes[].line[].level` | string | yes | one of `none`, `some`, `strong` |  |
 | `routes[].line[].points` | array of array of any | yes |  | Latitude and longitude, in the order driven. |
 | `routes[].meters` | integer | yes |  |  |
+| `routes[].seasons` | array of object | yes |  | The parts of the year to avoid on this route, whatever time you leave, the worst first. Empty when it has none, or under half a minute. |
+| `routes[].seasons[].first_day` | string | yes |  |  |
+| `routes[].seasons[].last_day` | string | yes |  | Before first_day when the season goes on over the new year. |
+| `routes[].seasons[].leave_from` | string | yes |  | The earliest time of leaving that gives it on any of those days, as HH:MM. The times move with the season. |
+| `routes[].seasons[].leave_to` | string | yes |  | HH:MM, 24-hour, on the clock where the drive starts. |
+| `routes[].seasons[].level` | string | yes | one of `some`, `strong` | The glare it is a season of. some only where there is never strong glare. |
+| `routes[].seasons[].some_seconds` | integer | yes |  |  |
+| `routes[].seasons[].strong_seconds` | integer | yes |  | At the worst time. |
+| `routes[].seasons[].worst_at` | string | yes |  | The day and time of leaving with the most glare, and of equals the one with the sun closest to straight ahead. |
 | `routes[].seconds` | integer | yes |  |  |
 | `routes[].some_seconds` | integer | yes |  |  |
 | `routes[].stretches` | array of object | yes |  |  |
@@ -4992,6 +5001,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `routes[].year[].date` | string | yes |  |  |
 | `routes[].year[].some_seconds` | integer | yes |  |  |
 | `routes[].year[].strong_seconds` | integer | yes |  |  |
+| `routes[].year_levels` | array of string | yes |  | Empty unless with_line. For each day in year, one digit for leaving at every 10 minutes from 00:00: 0 no glare, 1 some, 2 strong for under half as long as at the route's worst, 3 strong for half as long or more. |
 | `timezone` | string | yes |  |  |
 
 ### POST /api/glare/search

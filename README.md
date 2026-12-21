@@ -7,7 +7,7 @@ Daylight, clock changes and the sun, for any place.
 | Today | First light, sunrise, solar noon, sunset, last light and day length for any date, and a week with Willy Weather's times beside the calculated ones |
 | Clock changes | The same sun on three clocks: as it is, summer clock all year, winter clock all year |
 | Sun and shade | The sunniest and least sunny parts of the Earth, and where the sun stands over a place: its path, direction, height and the shadows it makes |
-| Glare | When the sun will be in your eyes on a drive: where along the route and on which leg, which route has less, with stops you add, the best time to leave, and the worst days and times of the year for the drive and for each leg |
+| Glare | When the sun will be in your eyes on a drive: where along the route and on which leg, which route has less, with stops you add, the worst times to leave that day and the worst seasons and times of the year, for the drive and for each leg |
 | Solar system | The planets on any day, and how the Earth leans |
 
 Places are searched by city or ZIP code, drives by address, and both are saved

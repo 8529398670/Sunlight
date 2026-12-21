@@ -278,6 +278,27 @@ class LegYears( unittest.TestCase ):
         self.assertEqual( rows[ glare.weeks( self.DAY ).index( self.DAY ) ][ 19 * 6 ] , "3" )
         self.assertEqual( glare.leg_years( [] , [] , self.DAY , OHIO ) , [] )
 
+    def test_the_whole_drive_is_its_legs_together( self ) -> None:
+        pieces = Legs.around( ( 270 , 600 ) , ( 0 , 600 ) , ( 90 , 1200 ) )
+        years = glare.leg_years( pieces , glare.legs( pieces ) , self.DAY , OHIO )
+        year = glare.drive_year( years )
+        self.assertEqual( len( year ) , len( glare.weeks( self.DAY ) ) )
+        # Every ninth week, against the whole drive worked out in one go.
+        for day , row in list( zip( glare.weeks( self.DAY ) , year ) )[ ::9 ]:
+            levels = dict( zip( range( 0 , 24 * 60 , glare.DAY_STEP_MINUTES ) , glare.whole_day( pieces , day , OHIO ) ) )
+            expected = { minutes: ( each.count( "2" ) , each.count( "1" ) ) for minutes , each in levels.items() if minutes % glare.YEAR_STEP_MINUTES == 0 and each.strip( "0" ) }
+            each_seconds = pieces[ 0 ].seconds
+            self.assertEqual( { each.minutes: ( round( each.strong / each_seconds ) , round( each.some / each_seconds ) ) for each in row } , expected )
+        # The way east is longer, so its sunrises are the worst of the drive.
+        found = glare.seasons( glare.whole_leg( pieces ) , year )
+        self.assertEqual( sorted( { each.worst.day.month for each in found } ) , [ 3 , 9 ] )
+        self.assertLess( found[ 0 ].worst.minutes , 10 * 60 )
+        rows = glare.drive_levels( year )
+        self.assertEqual( { len( row ) for row in rows } , { 144 } )
+        worst = found[ 0 ].worst
+        self.assertEqual( rows[ glare.weeks( self.DAY ).index( worst.day ) ][ worst.minutes // 10 ] , "3" )
+        self.assertEqual( glare.drive_year( [] ) , [] )
+
 
 class Clocks( unittest.TestCase ):
     def test_skipped_and_repeated_hours( self ) -> None:
