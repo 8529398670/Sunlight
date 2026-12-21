@@ -10,11 +10,19 @@ const Glare = {
   stopsMade: 0,
   // As many as the server takes (STOPS_MOST in app/routes/glare.py).
   stopsMost: 10,
-  answer: null,
+  // The drive and the way back, which is planned as a drive of its own. Each
+  // has its answer, or the problem there was, and what is chosen on it: one of
+  // its routes, and picked: a leg of that, or -1 for the whole route.
+  views: {
+    there: { answer: null , problem: "" , chosen: 0 , picked: -1 , allSeasons: false , fitted: false },
+    back: { answer: null , problem: "" , chosen: 0 , picked: -1 , allSeasons: false , fitted: false },
+  },
+  // Which of the two is on the screen.
+  way: "there",
+  // Whether the form folds to one line at the next answer.
+  folds: false,
   // Whether another drive was opened, so its answer is to be scrolled to.
   fresh: false,
-  // Which of the answer's routes is on the screen.
-  chosen: 0,
   // Counts the checks, so a slow answer never replaces a newer one.
   asked: 0,
   drives: [],
@@ -22,7 +30,6 @@ const Glare = {
   recent: [],
   // How many of the year's seasons are listed before all are asked for.
   seasonsFirst: 4,
-  allSeasons: false,
   // What is on the screen: the chosen route at the chosen time, which while
   // the slider moves is read from the day's levels.
   shown: null,
@@ -34,6 +41,17 @@ const Glare = {
   previewing: 0,
   globe: null,
 
+  // What the rest of this reads and changes is the way on the screen.
+  get answer() { return this.views[ this.way ].answer; },
+  get chosen() { return this.views[ this.way ].chosen; },
+  set chosen( index ) { this.views[ this.way ].chosen = index; },
+  get picked() { return this.views[ this.way ].picked; },
+  set picked( index ) { this.views[ this.way ].picked = index; },
+  get allSeasons() { return this.views[ this.way ].allSeasons; },
+  set allSeasons( all ) { this.views[ this.way ].allSeasons = all; },
+  get fitted() { return this.views[ this.way ].fitted; },
+  set fitted( fitted ) { this.views[ this.way ].fitted = fitted; },
+
   init() {
     [ "start" , "end" ].forEach( ( side ) => this.wire( side ) );
     Dom.onPress( Dom.get( "glare-add-stop" ) , () => {
@@ -43,7 +61,14 @@ const Glare = {
     Dom.onPress( Dom.get( "glare-swap" ) , () => this.swap() );
     Dom.onPress( Dom.get( "glare-here" ) , () => this.useHere() );
     Dom.onPress( Dom.get( "glare-save" ) , () => this.save() );
-    Dom.onSubmit( Dom.get( "glare-form" ) , ( event ) => { event.preventDefault(); this.wanted = "check"; return this.check(); } );
+    Dom.onSubmit( Dom.get( "glare-form" ) , ( event ) => { event.preventDefault(); this.wanted = "check"; this.folds = true; return this.check(); } );
+    // Done with an address still to be chosen searches for it.
+    Dom.onPress( Dom.get( "glare-edit-toggle" ) , () => {
+      const open = Dom.get( "glare-edit" ).hidden;
+      if ( !open && this.missing().length ) { this.folds = true; return this.check(); }
+      return this.editing( open );
+    } );
+    Dom.get( "glare-way" ).querySelectorAll( "[data-way]" ).forEach( ( button ) => Dom.onPress( button , () => this.pick( button.getAttribute( "data-way" ) , this.views[ button.getAttribute( "data-way" ) ].picked ) ) );
     const slider = Dom.get( "glare-slider" );
     slider.addEventListener( "input" , () => { this.setTime( Number( slider.value ) ); this.preview(); } );
     slider.addEventListener( "change" , () => this.again() );
@@ -261,7 +286,42 @@ const Glare = {
     button.disabled = saved;
     Dom.text( button.querySelector( "span" ) , I18n.get( saved ? "glare.saved" : "glare.save" ) );
     if ( drive ) this.openId = drive.id;
+    this.paintLine();
     if ( drive || !this.missing().length ) Nav.setItem( "glare" , drive ? drive.id : "" );
+  },
+
+  short( spot ) {
+    return spot.name.split( "," )[ 0 ];
+  },
+
+  // The places of the drive in one line, for when the form is folded.
+  paintLine() {
+    if ( this.missing().length ) return;
+    const { start , end } = this.ends;
+    const stops = this.chosenStops();
+    const service = Dom.get( "glare-engine" ).selectedOptions[ 0 ];
+    Dom.text( Dom.get( "glare-line-ends" ) , I18n.get( "glare.line" ).replace( "{start}" , () => start.name ).replace( "{end}" , () => end.name ) );
+    Dom.text( Dom.get( "glare-line-more" ) , [
+      ...( stops.length ? [ I18n.get( "glare.line_stops" ).replace( "{stops}" , () => stops.map( this.short ).join( ", " ) ) ] : [] ),
+      ...( service ? [ I18n.get( "glare.line_service" ).replace( "{service}" , () => service.textContent ) ] : [] ),
+    ].join( ". " ) );
+  },
+
+  // Opens the places of the drive, or folds them to the one line. The day and
+  // the time stay either way.
+  editing( open ) {
+    const part = Dom.get( "glare-edit" );
+    const check = Dom.get( "glare-check" );
+    const toggle = Dom.get( "glare-edit-toggle" );
+    const focused = document.activeElement;
+    Dom.show( toggle , Boolean( this.answer ) );
+    toggle.setAttribute( "aria-expanded" , String( open ) );
+    Dom.text( toggle.querySelector( "span" ) , I18n.get( open ? "glare.done" : "glare.edit" ) );
+    if ( !open && ( part.contains( focused ) || focused === check ) ) toggle.focus( { preventScroll: true } );
+    Dom.show( part , open );
+    Dom.show( check , open );
+    Dom.show( Dom.get( "glare-line" ) , !open );
+    this.paintLine();
   },
 
   showProblem( words ) {
@@ -454,39 +514,68 @@ const Glare = {
     const stops = this.chosenStops();
     const holder = Dom.get( "glare-answer" );
     holder.setAttribute( "aria-busy" , "true" );
-    try {
-      const answer = await Api.checkGlare( {
-        start: spot( this.ends.start ), end: spot( this.ends.end ), stops: stops.map( spot ), date: Dom.get( "glare-date" ).value, leave: Dom.get( "glare-time" ).value,
-        engine: Dom.get( "glare-engine" ).value || "osrm", with_line: true,
-      } );
-      if ( asked !== this.asked ) return;
-      // The same roads as before keep the route that was chosen.
-      const same = this.answer && this.answer.routes.length === answer.routes.length && this.answer.engine === answer.engine
-        && this.answer.routes.every( ( route , index ) => route.meters === answer.routes[ index ].meters );
-      const first = !this.answer || this.fresh;
-      this.fresh = false;
-      this.answer = answer;
-      // Those of this answer, for the map.
-      this.answer.stops = stops;
-      if ( !same ) {
-        this.chosen = 0;
-        this.allSeasons = false;
+    const { start , end } = this.ends;
+    const plan = async ( from , to , through ) => {
+      try {
+        const answer = await Api.checkGlare( {
+          start: spot( from ), end: spot( to ), stops: through.map( spot ), date: Dom.get( "glare-date" ).value, leave: Dom.get( "glare-time" ).value,
+          engine: Dom.get( "glare-engine" ).value || "osrm", with_line: true,
+        } );
+        // Those of this answer, for the map and for its name.
+        return { answer: { ...answer , stops: through } , problem: "" , to: this.short( to ) };
+      } catch ( error ) {
+        return { answer: null , problem: Dom.worded( error ) , to: this.short( to ) };
       }
-      this.fitted = this.fitted && same;
+    };
+    try {
+      const [ there , back ] = await Promise.all( [ plan( start , end , stops ) , plan( end , start , stops.slice().reverse() ) ] );
+      if ( asked !== this.asked ) return;
+      const first = !this.answer || this.fresh;
+      if ( first ) this.way = "there";
+      this.take( this.views.there , there );
+      this.take( this.views.back , back );
+      // One way alone is still an answer.
+      if ( !this.answer ) this.way = this.way === "there" ? "back" : "there";
+      if ( !this.answer ) {
+        this.way = "there";
+        Dom.show( holder , false );
+        this.showProblem( there.problem );
+        this.editing( true );
+        return;
+      }
+      this.fresh = false;
       this.paint();
+      if ( first || this.folds ) this.editing( false );
+      this.folds = false;
       // The first answer is what was asked for; later ones change in place.
       if ( first ) {
         Dom.get( "glare-drives-card" ).open = false;
-        Dom.reveal( holder , "start" );
+        Dom.reveal( Dom.get( "glare-form" ).closest( ".card" ) , "start" );
       }
-    } catch ( error ) {
-      if ( asked !== this.asked ) return;
-      this.answer = null;
-      Dom.show( holder , false );
-      this.showProblem( Dom.worded( error ) );
     } finally {
       if ( asked === this.asked ) holder.removeAttribute( "aria-busy" );
     }
+  },
+
+  // A new answer for one way. The same roads as before keep what was chosen.
+  take( view , found ) {
+    const before = view.answer;
+    const { answer } = found;
+    const same = Boolean( before && answer ) && before.routes.length === answer.routes.length && before.engine === answer.engine
+      && before.routes.every( ( route , index ) => route.meters === answer.routes[ index ].meters && route.legs.length === answer.routes[ index ].legs.length );
+    Object.assign( view , found );
+    if ( same && !this.fresh ) return;
+    Object.assign( view , { chosen: 0 , picked: -1 , allSeasons: false , fitted: false } );
+  },
+
+  // Puts a way on the screen, and on it a leg, or -1 for the whole route.
+  pick( way , leg ) {
+    if ( !this.views[ way ].answer ) return;
+    const turned = way !== this.way;
+    this.way = way;
+    this.picked = leg;
+    if ( turned ) this.paint();
+    else this.showPicked();
   },
 
   // Times come with the offset they are read on: "2026-09-22T18:50:00-04:00".
@@ -501,7 +590,7 @@ const Glare = {
 
   amounts( row ) {
     if ( !row.strong_seconds && !row.some_seconds ) return I18n.get( "glare.amount_none" );
-    return I18n.get( "glare.amounts" ).replace( "{strong}" , this.minutes( row.strong_seconds ) ).replace( "{some}" , this.minutes( row.some_seconds ) );
+    return I18n.get( !row.strong_seconds ? "glare.amount_some" : !row.some_seconds ? "glare.amount_strong" : "glare.amounts" ).replace( "{strong}" , this.minutes( row.strong_seconds ) ).replace( "{some}" , this.minutes( row.some_seconds ) );
   },
 
   // The seconds of glare in one of the day's rows of levels.
@@ -554,13 +643,102 @@ const Glare = {
       line: route.line,
     };
     Dom.show( Dom.get( "glare-answer" ) , true );
+    Dom.get( "glare-way" ).querySelectorAll( "[data-way]" ).forEach( ( button ) => {
+      const way = button.getAttribute( "data-way" );
+      button.classList.toggle( "active" , way === this.way );
+      button.setAttribute( "aria-pressed" , String( way === this.way ) );
+      button.disabled = !this.views[ way ].answer;
+    } );
     this.paintSummary( this.shown );
     this.paintRoutes();
     this.paintLegs( route );
     this.paintStretches( route );
     this.paintTimes( route );
     this.paintYear( route );
+    this.showPicked();
     this.paintMap();
+  },
+
+  // The details of what is picked, and the summary with its row marked.
+  showPicked() {
+    const whole = this.picked < 0;
+    Dom.show( Dom.get( "glare-route-detail" ) , whole );
+    Dom.show( Dom.get( "glare-leg-detail" ) , !whole );
+    Array.from( Dom.get( "glare-legs" ).children ).forEach( ( item , index ) => Dom.show( item , index === this.picked ) );
+    this.paintWorst();
+  },
+
+  // The worst times of the day and of the year at a glance: a row for the
+  // whole route each way, and one for every leg of the way on the screen.
+  paintWorst() {
+    const { answer } = this;
+    const route = answer.routes[ this.chosen ];
+    const labels = [
+      I18n.get( "glare.summary_day" ).replace( "{day}" , ClockRules.dayText( answer.leaves.slice( 0 , 10 ) ) ),
+      I18n.get( "glare.summary_year" ).replace( "{year}" , route.year[ 0 ].date.slice( 0 , 4 ) ),
+    ];
+    Dom.text( Dom.get( "glare-summary-day" ) , labels[ 0 ] );
+    Dom.text( Dom.get( "glare-summary-year" ) , labels[ 1 ] );
+    const row = ( way , leg , name , about , cells ) => Dom.el( "button" , {
+      class: "list-group-item list-group-item-action glare-worst" + ( leg < 0 ? "" : " glare-worst-leg" ),
+      attrs: { type: "button" , "data-key": "glare-" + way + leg , "aria-pressed": String( way === this.way && leg === this.picked ) , ...( this.views[ way ].answer ? {} : { disabled: "" } ) },
+      children: [
+        Dom.el( "span" , { children: [
+          Dom.el( "span" , { class: "d-block fw-semibold" , text: name } ),
+          ...( about ? [ Dom.el( "span" , { class: "d-block small text-body-secondary" , text: about } ) ] : [] ),
+        ] } ),
+        ...cells,
+      ],
+      on: { click: () => {
+        this.pick( way , leg );
+        // Under a long list, the details would change out of sight.
+        const heading = Dom.get( leg < 0 ? "glare-day-heading" : "glare-leg-heading" );
+        if ( heading.getBoundingClientRect().top > window.innerHeight - 100 ) Dom.reveal( heading , "center" );
+      } },
+    } );
+    const both = ( mine , levels , days , yearLevels ) => [
+      this.worstCell( labels[ 0 ] , mine.day.slice().sort( ( a , b ) => this.cost( b ) - this.cost( a ) ) , levels , ( each ) => this.windowText( each ) ),
+      this.worstCell( labels[ 1 ] , mine.year , yearLevels , ( each ) => this.seasonText( each , days ) ),
+    ];
+    const daysOf = ( each ) => each.year.map( ( on ) => on.date );
+    const ways = [ "there" , "back" ].map( ( way ) => {
+      const view = this.views[ way ];
+      const whole = view.answer ? view.answer.routes[ view.chosen ] : null;
+      return row( way , -1 , I18n.get( "glare." + way ) , I18n.get( "glare.way_to" ).replace( "{place}" , () => view.to ) , whole
+        ? both( { day: whole.day , year: whole.seasons } , whole.day_levels , daysOf( whole ) , whole.year_levels )
+        : [ Dom.el( "span" , { class: "small" , text: I18n.get( "glare.way_failed" ).replace( "{problem}" , () => view.problem ) } ) ] );
+    } );
+    const legs = this.legCards.map( ( { leg , name , roads } , index ) => row( this.way , index , name , roads ,
+      both( leg , route.day_levels.map( ( levels ) => this.legLevels( leg , levels ) ) , daysOf( route ) , leg.year_levels ) ) );
+    // The legs go under their own way. A switch moves the rows, so the focus
+    // follows the row and not its place.
+    const holder = Dom.get( "glare-summary" );
+    const focused = holder.contains( document.activeElement ) ? document.activeElement.getAttribute( "data-key" ) : null;
+    Dom.swap( holder , ...( this.way === "there" ? [ ways[ 0 ] , ...legs , ways[ 1 ] ] : [ ...ways , ...legs ] ) );
+    const again = focused && Array.from( holder.children ).find( ( each ) => each.getAttribute( "data-key" ) === focused );
+    if ( again ) again.focus( { preventScroll: true } );
+  },
+
+  // The first of the spells or seasons, which come worst first, or that there
+  // are none. levels are the digits they were found in.
+  worstCell( label , found , levels , say ) {
+    const line = ( look , text ) => Dom.el( "span" , { class: "d-block " + look , text } );
+    const [ worst ] = found;
+    const glimpse = this.anyLevel( levels );
+    const level = !worst ? ( glimpse ? "some" : "none" ) : worst.strong_from || worst.strong_seconds ? "strong" : "some";
+    const lines = [ line( "small text-body-secondary d-md-none" , label ) ];
+    if ( worst ) {
+      const more = found.length > 1 ? " " + I18n.get( "glare.summary_more" ).replace( "{count}" , found.length - 1 ) : "";
+      lines.push( line( "fw-semibold" , say( worst ) ) , line( "small" , this.worstText( worst ) + more ) );
+    } else lines.push( line( "" , I18n.get( glimpse ? "glare.summary_glimpse" : "glare.amount_none" ) ) );
+    return Dom.el( "span" , { class: "glare-worst-cell" , children: [
+      Dom.el( "i" , { class: "sun-key flex-shrink-0 mt-1 glare-key-" + level , attrs: { "aria-hidden": "true" } } ),
+      Dom.el( "span" , { children: lines } ),
+    ] } );
+  },
+
+  cost( row ) {
+    return row.strong_seconds * 2 + row.some_seconds;
   },
 
   paintSummary( route ) {
@@ -605,6 +783,7 @@ const Glare = {
         ],
         on: { click: () => {
           this.chosen = index;
+          this.picked = -1;
           this.fitted = false;
           this.allSeasons = false;
           this.paint();
@@ -629,29 +808,33 @@ const Glare = {
       card.name = name;
       card.title = Dom.el( "h4" , { class: "h6 mb-1" } );
       const [ first , second ] = leg.roads;
-      const roads = second ? I18n.get( "glare.leg_roads" ).replace( "{first}" , () => first ).replace( "{second}" , () => second ) : first;
+      card.roads = second ? I18n.get( "glare.leg_roads" ).replace( "{first}" , () => first ).replace( "{second}" , () => second ) : first || "";
       card.box = Dom.el( "div" , { class: "glare-leg" , children: [
         Dom.el( "div" , { class: "d-flex gap-3" , children: [
           card.dial,
           Dom.el( "div" , { class: "glare-leg-text" , children: [
             card.title,
-            ...( roads ? [ Dom.el( "div" , { text: roads } ) ] : [] ),
+            ...( card.roads ? [ Dom.el( "div" , { text: card.roads } ) ] : [] ),
             card.times,
             card.amount,
           ] } ),
         ] } ),
-        Dom.el( "div" , { class: "small fw-semibold mt-3 mb-1" , text: I18n.get( "glare.leg_day" ) } ),
-        this.legDay( card , most , pick ),
-        Dom.el( "div" , { class: "glare-hours small text-body-secondary" , attrs: { "aria-hidden": "true" } , children: this.hours() } ),
-        card.note,
-        leg.day.length
-          ? Dom.el( "div" , { class: "list-group mt-2" , children: leg.day.map( ( each ) => this.spell( each , pick ) ) } )
-          : Dom.el( "div" , { class: "small mt-2" , text: I18n.get( card.day.some( ( each ) => each.strong_seconds + each.some_seconds > 0 ) ? "glare.day_glimpse" : "glare.day_never" ) } ),
-        ...this.legYear( card , route ),
+        Dom.el( "div" , { class: "row row-cols-1 row-cols-lg-2 g-4 mt-0" , children: [
+          Dom.el( "div" , { class: "col" , children: [
+            Dom.el( "div" , { class: "small fw-semibold mb-1" , text: I18n.get( "glare.leg_day" ) } ),
+            this.legDay( card , most , pick ),
+            Dom.el( "div" , { class: "glare-hours small text-body-secondary" , attrs: { "aria-hidden": "true" } , children: this.hours() } ),
+            card.note,
+            leg.day.length
+              ? Dom.el( "div" , { class: "list-group mt-2" , children: leg.day.map( ( each ) => this.spell( each , pick ) ) } )
+              : Dom.el( "div" , { class: "small mt-2" , text: I18n.get( card.day.some( ( each ) => each.strong_seconds + each.some_seconds > 0 ) ? "glare.day_glimpse" : "glare.day_never" ) } ),
+          ] } ),
+          Dom.el( "div" , { class: "col" , children: this.legYear( card , route ) } ),
+        ] } ),
       ] } );
       return card;
     } );
-    Dom.swap( Dom.get( "glare-legs" ) , ...this.legCards.map( ( card ) => Dom.el( "li" , { class: "col" , children: [ card.box ] } ) ) );
+    Dom.swap( Dom.get( "glare-legs" ) , ...this.legCards.map( ( card ) => Dom.el( "li" , { children: [ card.box ] } ) ) );
     this.markLegs( route );
   },
 
@@ -693,7 +876,7 @@ const Glare = {
     const map = this.yearMap( leg.year_levels , days , "glare.leg_year_level_" );
     card.time = map.time;
     return [
-      Dom.el( "div" , { class: "small fw-semibold mt-3 mb-1" , text: I18n.get( "glare.leg_year" ).replace( "{year}" , days[ 0 ].slice( 0 , 4 ) ) } ),
+      Dom.el( "div" , { class: "small fw-semibold mb-1" , text: I18n.get( "glare.leg_year" ).replace( "{year}" , days[ 0 ].slice( 0 , 4 ) ) } ),
       ...( glimpse ? map.parts : [] ),
       leg.year.length
         ? Dom.el( "div" , { class: "list-group mt-2" , children: leg.year.map( ( season ) => this.season( season , days ) ) } )
@@ -761,14 +944,39 @@ const Glare = {
     return { parts: [ frame , note ] , time };
   },
 
+  // The days and leaving times of a season.
+  seasonText( each , days ) {
+    const day = ( date ) => ClockRules.dayText( date , { weekday: undefined } );
+    const time = ( clock ) => ClockRules.minutesText( this.minutesOf( clock ) );
+    const always = each.first_day === days[ 0 ] && each.last_day === days[ days.length - 1 ];
+    const key = always ? "season_always" : each.first_day === each.last_day ? "season_one" : "season";
+    return I18n.get( "glare." + key ).replace( "{from}" , day( each.first_day ) ).replace( "{to}" , day( each.last_day ) )
+      .replace( "{leave_from}" , time( each.leave_from ) ).replace( "{leave_to}" , time( each.leave_to ) );
+  },
+
+  // The leaving times of a spell to name first. The strong part is what to
+  // avoid most, unless the worst time, with much of some glare, is outside it.
+  windowSpan( each ) {
+    const at = ( stamp ) => Date.parse( stamp );
+    const strong = each.strong_from && at( each.strong_from ) <= at( each.worst_at ) && at( each.worst_at ) <= at( each.strong_to );
+    return strong ? [ each.strong_from , each.strong_to ] : [ each.leave_from , each.leave_to ];
+  },
+
+  windowText( each ) {
+    const [ from , to ] = this.windowSpan( each );
+    return I18n.get( from === to ? "glare.window_one" : "glare.window" ).replace( "{from}" , this.time( from ) ).replace( "{to}" , this.time( to ) );
+  },
+
+  // When a season, which has days, or a spell of one day is at its worst.
+  worstText( each ) {
+    return I18n.get( each.first_day ? "glare.season_worst" : "glare.window_about" ).replace( "{day}" , () => ClockRules.dayText( each.worst_at.slice( 0 , 10 ) ) )
+      .replace( /\{time\}|\{worst\}/ , this.time( each.worst_at ) ).replace( "{amount}" , this.amounts( each ) );
+  },
+
   // A part of the year with glare, as a button that picks its worst
   // day and time.
   season( each , days ) {
-    const day = ( date ) => ClockRules.dayText( date , { weekday: undefined } );
-    const time = ( clock ) => ClockRules.minutesText( this.minutesOf( clock ) );
     const worst = each.worst_at.slice( 0 , 10 );
-    const always = each.first_day === days[ 0 ] && each.last_day === days[ days.length - 1 ];
-    const key = always ? "season_always" : each.first_day === each.last_day ? "season_one" : "season";
     const line = ( look , text ) => Dom.el( "span" , { class: "d-block " + look , text } );
     return Dom.el( "button" , {
       class: "list-group-item list-group-item-action d-flex align-items-start gap-2",
@@ -776,9 +984,8 @@ const Glare = {
       children: [
         Dom.el( "i" , { class: "sun-key flex-shrink-0 mt-1 glare-key-" + each.level , attrs: { "aria-hidden": "true" } } ),
         Dom.el( "span" , { children: [
-          line( "fw-semibold" , I18n.get( "glare." + key ).replace( "{from}" , day( each.first_day ) ).replace( "{to}" , day( each.last_day ) )
-            .replace( "{leave_from}" , time( each.leave_from ) ).replace( "{leave_to}" , time( each.leave_to ) ) ),
-          line( "small" , I18n.get( "glare.season_worst" ).replace( "{day}" , ClockRules.dayText( worst ) ).replace( "{time}" , this.time( each.worst_at ) ).replace( "{amount}" , this.amounts( each ) ) ),
+          line( "fw-semibold" , this.seasonText( each , days ) ),
+          line( "small" , this.worstText( each ) ),
         ] } ),
       ],
       on: { click: () => this.pickDay( worst , this.minutesOf( each.worst_at.slice( 11 , 16 ) ) ) },
@@ -862,16 +1069,15 @@ const Glare = {
   // time. tagged marks the worst spell of several.
   spell( each , pick , tagged = false ) {
     const strong = each.strong_from !== "";
-    // The strong part is what to avoid most, so it is what stands out.
-    const [ from , to ] = strong ? [ each.strong_from , each.strong_to ] : [ each.leave_from , each.leave_to ];
-    const wider = strong && ( from !== each.leave_from || to !== each.leave_to );
+    const [ from , to ] = this.windowSpan( each );
+    const wider = ( from !== each.leave_from || to !== each.leave_to );
     return Dom.el( "button" , {
       class: "list-group-item list-group-item-action d-flex align-items-start gap-2",
       attrs: { type: "button" },
       children: [
         Dom.el( "i" , { class: "sun-key flex-shrink-0 mt-1 glare-key-" + ( strong ? "strong" : "some" ) , attrs: { "aria-hidden": "true" } } ),
         Dom.el( "span" , { children: [
-          Dom.el( "span" , { class: "d-block fw-semibold" , text: I18n.get( from === to ? "glare.window_one" : "glare.window" ).replace( "{from}" , this.time( from ) ).replace( "{to}" , this.time( to ) ) + ( tagged ? " · " + I18n.get( "glare.window_worst" ) : "" ) } ),
+          Dom.el( "span" , { class: "d-block fw-semibold" , text: this.windowText( each ) + ( tagged ? " · " + I18n.get( "glare.window_worst" ) : "" ) } ),
           Dom.el( "span" , { class: "d-block small" , text: I18n.get( wider ? "glare.window_wider" : "glare.window_about" )
             .replace( "{from}" , this.time( each.leave_from ) ).replace( "{to}" , this.time( each.leave_to ) )
             .replace( "{worst}" , this.time( each.worst_at ) ).replace( "{amount}" , this.amounts( each ) ) } ),
@@ -894,7 +1100,7 @@ const Glare = {
     const day = this.answer.leaves.slice( 0 , 10 );
     const every = route.day_levels.map( ( levels , index ) => ( { ...this.countLevels( route , levels ) , minutes: index * 5 , name: ClockRules.minutesText( index * 5 ) } ) );
     const pick = ( minutes ) => { this.setTime( minutes ); return this.check(); };
-    const cost = ( row ) => row.strong_seconds * 2 + row.some_seconds;
+    const { cost } = this;
     Dom.text( Dom.get( "glare-day-heading" ) , I18n.get( "glare.day_heading" ).replace( "{day}" , ClockRules.dayText( day ) ) );
     this.bars( "glare-times" , every.filter( ( row ) => row.minutes % 15 === 0 ).map( ( row ) => ( { ...row , now: row.minutes === Math.floor( this.shown.leaves / 15 ) * 15 } ) ) , ( row ) => pick( row.minutes ) );
     const glimpse = this.anyLevel( route.day_levels );
@@ -1061,7 +1267,7 @@ const Glare = {
       return;
     }
     this.wanted = "check";
-    const short = ( spot ) => spot.name.split( "," )[ 0 ];
+    const { short } = this;
     const drive = { start: this.ends.start , end: this.ends.end , stops: this.chosenStops() , leave: Dom.get( "glare-time" ).value , engine: Dom.get( "glare-engine" ).value || "osrm" };
     await Dom.form( {
       title: I18n.get( "glare.save_title" ),
