@@ -513,7 +513,9 @@ def build( brand: Brand , own: bytes | None = None ) -> dict[ str , tuple[ bytes
     }
     side = png_size( own or b"" )
     if own and side:
-        files[ "/favicon.ico" ] = ( ico( [ ( side , own ) ] ) , "image/x-icon" )
+        # An .ico entry holds 256px at most, and browsers refuse one whose PNG
+        # is another size, so a bigger icon is sent as the PNG it is.
+        files[ "/favicon.ico" ] = ( ico( [ ( side , own ) ] ) , "image/x-icon" ) if side <= 256 else ( own , "image/png" )
         files[ "/icon.svg" ] = ( wrap_png( own ) , "image/svg+xml" )
         for path in ( "/icon-192.png" , "/icon-512.png" , "/apple-touch-icon.png" ):
             files[ path ] = ( own , "image/png" )
