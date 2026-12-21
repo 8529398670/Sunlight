@@ -825,8 +825,8 @@
               <ul id="glare-drives" class="list-group"></ul>
             </div>
           </details>
-          <!-- The worst times of the drive and of each leg, there and back, and
-               under them the details of the row that is chosen. The rest is folded. -->
+          <!-- When each leg has glare, and when to leave, there and back. The
+               details of the row that is chosen are under its list. The rest is folded. -->
           <div id="glare-answer" hidden>
             <div id="glare-way" class="btn-group align-self-start" role="group" data-i18n-attr="aria-label:glare.way_choice">
               <button type="button" class="btn btn-outline-primary" data-way="there" data-i18n="glare.there"></button>
@@ -840,17 +840,28 @@
             </section>
             <section class="card">
               <div class="card-body">
-                <h3 class="card-title" data-i18n="glare.summary_heading"></h3>
-                <p class="card-text" data-i18n="glare.summary_about"></p>
-                <div class="glare-worst glare-worst-head small text-body-secondary" aria-hidden="true">
-                  <span></span><span id="glare-summary-day"></span><span id="glare-summary-year"></span>
-                </div>
-                <div id="glare-summary" class="list-group" role="group" data-i18n-attr="aria-label:glare.summary_heading"></div>
+                <h3 id="glare-roads-heading" class="card-title"></h3>
+                <p class="card-text" data-i18n="glare.roads_about"></p>
+                <div id="glare-roads" class="list-group" role="group" aria-labelledby="glare-roads-heading"></div>
                 <div class="d-flex flex-wrap gap-3 small mt-3">
                   <span class="d-inline-flex align-items-center gap-1"><i class="sun-key glare-key-strong" aria-hidden="true"></i><span data-i18n="glare.key_strong"></span></span>
                   <span class="d-inline-flex align-items-center gap-1"><i class="sun-key glare-key-some" aria-hidden="true"></i><span data-i18n="glare.key_some"></span></span>
                   <span class="d-inline-flex align-items-center gap-1"><i class="sun-key glare-key-none" aria-hidden="true"></i><span data-i18n="glare.key_none"></span></span>
                 </div>
+              </div>
+            </section>
+            <section id="glare-leg-detail" class="card" hidden>
+              <div class="card-body">
+                <h3 id="glare-leg-heading" class="card-title" data-i18n="glare.legs_heading"></h3>
+                <p class="card-text" data-i18n="glare.legs_about"></p>
+                <ol id="glare-legs" class="list-unstyled mb-0"></ol>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-body">
+                <h3 id="glare-leave-heading" class="card-title"></h3>
+                <p class="card-text" data-i18n="glare.leave_about"></p>
+                <div id="glare-leave" class="list-group" role="group" aria-labelledby="glare-leave-heading"></div>
               </div>
             </section>
             <div id="glare-route-detail">
@@ -875,13 +886,6 @@
               </div>
             </section>
             </div>
-            <section id="glare-leg-detail" class="card" hidden>
-              <div class="card-body">
-                <h3 id="glare-leg-heading" class="card-title" data-i18n="glare.legs_heading"></h3>
-                <p class="card-text" data-i18n="glare.legs_about"></p>
-                <ol id="glare-legs" class="list-unstyled mb-0"></ol>
-              </div>
-            </section>
             <details id="glare-drive-fold" class="card card-collapse">
               <summary class="card-header">
                 <h3 id="glare-drive-heading" class="card-title"></h3>
