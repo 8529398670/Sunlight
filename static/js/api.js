@@ -316,6 +316,7 @@ const Api = {
   restorePlace( id )           { return this.post( "/api/places/" + encodeURIComponent( id ) + "/restore" ); },
   glareServices()              { return this.request( "/api/glare/services" ); },
   searchAddresses( words , near ) { return this.post( "/api/glare/search" , near ? { q: words , near } : { q: words } ); },
+  importDrive( link )          { return this.post( "/api/glare/import" , { link: link } ); },
   checkGlare( drive )          { return this.post( "/api/glare/check" , drive ); },
   addresses()                  { return this.request( "/api/addresses" ); },
   saveAddress( spot )          { return this.post( "/api/addresses" , { name: spot.name , lat: spot.lat , lon: spot.lon } ); },

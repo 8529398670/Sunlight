@@ -54,3 +54,4 @@ misc/vendor.sh https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js d
 ```
 | `astronomy.js` | Astronomy Engine 2.1.19 (MIT): sun times and planets. The server uses the same version (`app/requirements.txt`) |
 | `cesium/` | CesiumJS 1.148.1 (Apache 2.0), the files the globe uses with a few edits for the Content-Security-Policy. `misc/vendor_cesium.sh <version>` makes the folder |
+| `maplibre/` | MapLibre GL JS 6.23.1 (BSD 3-Clause): `maplibre-gl.mjs`, `maplibre-gl-worker.mjs` and `maplibre-gl.css` from the npm package's `dist/`, without their source map comments |

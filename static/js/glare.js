@@ -25,6 +25,8 @@ const Glare = {
   fresh: false,
   // Counts the checks, so a slow answer never replaces a newer one.
   asked: 0,
+  // Whether the last of them is still under way.
+  checking: false,
   drives: [],
   // The addresses used before, the last one first.
   recent: [],
@@ -49,7 +51,7 @@ const Glare = {
   worstKey: "glare-worst-open",
   // The animation frame that will draw the preview, or 0.
   previewing: 0,
-  globe: null,
+  map: null,
 
   // What the rest of this reads and changes is the way on the screen.
   get answer() { return this.views[ this.way ].answer; },
@@ -65,10 +67,20 @@ const Glare = {
   init() {
     [ "start" , "end" ].forEach( ( side ) => this.wire( side ) );
     Dom.onPress( Dom.get( "glare-add-stop" ) , () => {
+      this.editing( true );
       const side = this.addStop( null );
-      Dom.get( "glare-" + side ).focus();
+      Dom.reveal( Dom.get( "glare-" + side + "-row" ) , "center" );
+      Dom.get( "glare-" + side ).focus( { preventScroll: true } );
     } );
     Dom.onPress( Dom.get( "glare-swap" ) , () => this.swap() );
+    const link = Dom.get( "glare-link" );
+    link.addEventListener( "input" , () => Dom.clearFieldError( link ) );
+    link.addEventListener( "keydown" , ( event ) => {
+      if ( event.key !== "Enter" ) return;
+      event.preventDefault();
+      Dom.press( Dom.get( "glare-import" ) , () => this.importLink() )( event );
+    } );
+    Dom.onPress( Dom.get( "glare-import" ) , () => this.importLink() );
     Dom.onPress( Dom.get( "glare-here" ) , () => this.useHere() );
     Dom.onPress( Dom.get( "glare-save" ) , () => this.save() );
     Dom.onSubmit( Dom.get( "glare-form" ) , ( event ) => { event.preventDefault(); this.wanted = "check"; this.folds = true; return this.check(); } );
@@ -254,25 +266,30 @@ const Glare = {
   // Each time the screen opens: a key added in Settings adds a service.
   async open() {
     this.paintHere();
+    // Before the services are known: the drive says which one it needs.
+    this.openItem();
     try {
       const answer = await Api.glareServices();
       const select = Dom.get( "glare-engine" );
       const before = select.value || this.wantedEngine;
       Dom.swap( select , ...answer.services.map( ( each ) => Dom.el( "option" , { text: each.name , attrs: { value: each.id } } ) ) );
       this.setEngine( before );
+      this.paintLine();
       Dom.show( Dom.get( "glare-no-service" ) , answer.services.length === 0 );
     } catch ( error ) {
       App.showError( Dom.worded( error ) );
     }
-    this.openItem();
     if ( this.answer ) this.paintMap();
   },
 
-  // The drive the address bar names (/glare/<id>), unless it is open already.
+  // The drive the address bar names (/glare/<id>), as it was saved, unless
+  // that is on the screen or on its way there.
   openItem() {
     const id = Nav.item();
-    if ( !id || ( this.savedAs() && this.savedAs().id === id ) ) return null;
+    if ( !id ) return null;
     const drive = this.drives.find( ( each ) => each.id === id );
+    const held = this.savedAs();
+    if ( drive && held && held.id === id && drive.leave === Dom.get( "glare-time" ).value && ( this.answer || this.checking ) ) return null;
     if ( drive ) return this.openDrive( drive );
     Nav.setItem( "glare" , "" );
     this.showProblem( I18n.get( "glare.no_such_drive" ) );
@@ -426,6 +443,10 @@ const Glare = {
     return saving ? this.save() : checking;
   },
 
+  engine() {
+    return Dom.get( "glare-engine" ).value || this.wantedEngine || "osrm";
+  },
+
   setEngine( id ) {
     const select = Dom.get( "glare-engine" );
     this.wantedEngine = id;
@@ -460,12 +481,57 @@ const Glare = {
     return spot ? { lat: Number( spot.lat.toFixed( 1 ) ) , lon: Number( spot.lon.toFixed( 1 ) ) } : null;
   },
 
+  // The drives in a Google Maps link. One is checked at once; of several, the
+  // reader picks.
+  async importLink() {
+    const input = Dom.get( "glare-link" );
+    const results = Dom.get( "glare-link-results" );
+    const link = input.value.trim();
+    Dom.clear( results );
+    if ( link === "" ) {
+      Dom.fieldError( input , I18n.get( "glare.link_missing" ) );
+      return;
+    }
+    Dom.clearFieldError( input );
+    try {
+      const { drives } = await Api.importDrive( link );
+      if ( input.value.trim() !== link ) return;
+      const take = ( drive ) => {
+        input.value = "";
+        Dom.clear( results );
+        this.fill( drive );
+        this.folds = true;
+        return this.check();
+      };
+      if ( drives.length === 1 ) {
+        await take( drives[ 0 ] );
+        return;
+      }
+      Dom.swap( results , Dom.el( "p" , { class: "form-text mb-1" , text: I18n.get( "glare.link_pick" ) } ) , Dom.el( "div" , { class: "list-group" , children: drives.map( ( drive ) => {
+        const button = Dom.el( "button" , { class: "list-group-item list-group-item-action" , attrs: { type: "button" , "data-no-track": "" } , children: [
+          Dom.el( "span" , { class: "d-block fw-semibold" , text: I18n.get( "glare.line" ).replace( "{start}" , () => this.short( drive.start ) ).replace( "{end}" , () => this.short( drive.end ) ) } ),
+          ...( drive.stops.length ? [ Dom.el( "span" , { class: "d-block small text-body-secondary" , text: I18n.get( "glare.line_stops" ).replace( "{stops}" , () => drive.stops.map( this.short ).join( ", " ) ) } ) ] : [] ),
+        ] } );
+        Dom.onPress( button , () => take( drive ) );
+        return button;
+      } ) } ) );
+    } catch ( error ) {
+      Dom.fieldError( input , Dom.worded( error ) );
+    }
+  },
+
   async search( side ) {
     const input = Dom.get( "glare-" + side );
     const results = Dom.get( "glare-" + side + "-results" );
     const say = ( text ) => Dom.swap( results , Dom.el( "p" , { class: "text-body-secondary mb-0" , text } ) );
     const words = input.value.trim();
     this.hideRecent( side );
+    // A Google Maps link in an address field is meant for the import.
+    if ( /^https?:\/\//i.test( words ) ) {
+      input.value = "";
+      Dom.get( "glare-link" ).value = words;
+      return this.importLink();
+    }
     if ( words.length < 3 ) {
       Dom.fieldError( input , I18n.get( "glare.type_more" ) );
       return;
@@ -522,6 +588,7 @@ const Glare = {
     const problem = Dom.get( "glare-problem" );
     Dom.show( problem , false );
     const asked = this.asked += 1;
+    this.checking = true;
     // The answer takes the place of a preview not drawn yet.
     window.cancelAnimationFrame( this.previewing );
     this.previewing = 0;
@@ -529,12 +596,14 @@ const Glare = {
     const stops = this.chosenStops();
     const holder = Dom.get( "glare-answer" );
     holder.setAttribute( "aria-busy" , "true" );
+    // Another answer on the screen fades instead (aria-busy).
+    Dom.show( Dom.get( "glare-checking" ) , !this.answer || this.fresh );
     const { start , end } = this.ends;
     const plan = async ( from , to , through ) => {
       try {
         const answer = await Api.checkGlare( {
           start: spot( from ), end: spot( to ), stops: through.map( spot ), date: Dom.get( "glare-date" ).value, leave: Dom.get( "glare-time" ).value,
-          engine: Dom.get( "glare-engine" ).value || "osrm", with_line: true,
+          engine: this.engine(), with_line: true,
         } );
         // Those of this answer, for the map and for its name.
         return { answer: { ...answer , stops: through } , problem: "" , to: this.short( to ) };
@@ -568,8 +637,15 @@ const Glare = {
         Dom.reveal( Dom.get( "glare-form" ).closest( ".card" ) , "start" );
       }
     } finally {
-      if ( asked === this.asked ) holder.removeAttribute( "aria-busy" );
+      if ( asked === this.asked ) this.settled();
     }
+  },
+
+  // No check is under way.
+  settled() {
+    this.checking = false;
+    Dom.get( "glare-answer" ).removeAttribute( "aria-busy" );
+    Dom.show( Dom.get( "glare-checking" ) , false );
   },
 
   // A new answer for one way. The same roads as before keep what was chosen.
@@ -625,7 +701,7 @@ const Glare = {
   preview() {
     // Answers under way are for a time that has been left.
     this.asked += 1;
-    Dom.get( "glare-answer" ).removeAttribute( "aria-busy" );
+    this.settled();
     if ( !this.answer || this.previewing ) return;
     this.previewing = window.requestAnimationFrame( () => {
       this.previewing = 0;
@@ -706,6 +782,13 @@ const Glare = {
       } );
       return open ? [ row , box ] : [ row ];
     } ) );
+  },
+
+  // The map is above the roads, and may be out of sight.
+  mapButton() {
+    const button = Dom.el( "button" , { class: "btn btn-sm btn-outline-secondary mt-2" , text: I18n.get( "glare.see_map" ) , attrs: { type: "button" } } );
+    Dom.onPress( button , () => Dom.reveal( Dom.get( "glare-map-card" ) , "start" ) );
+    return button;
   },
 
   dayName() {
@@ -981,6 +1064,7 @@ const Glare = {
             card.amount,
             card.times,
             card.sun,
+            this.mapButton(),
           ] } ),
         ] } ),
         Dom.el( "div" , { class: "row row-cols-1 row-cols-xxl-2 g-4 mt-0" , children: [
@@ -1386,13 +1470,19 @@ const Glare = {
 
   async paintMap() {
     if ( Nav.current() !== "glare" || !this.answer ) return;
-    if ( !this.opening ) this.opening = Globe.create( "glare" );
-    this.globe = await this.opening;
-    if ( !this.globe || !this.answer ) return;
+    if ( !this.opening ) this.opening = RouteMap.create( "glare" );
+    this.map = await this.opening;
+    if ( !this.map || !this.answer ) return;
+    this.map.onPick( ( piece ) => this.pickPiece( piece ) );
     const leg = this.answer.routes[ this.chosen ].legs[ this.picked ];
-    this.globe.setRoute( this.shown.line , this.fitted , this.answer.stops , leg ? { first: leg.first_piece , count: leg.pieces } : null );
-    this.globe.setTime( this.shown.at );
+    this.map.setRoute( this.shown.line , this.fitted , this.answer.stops , leg ? { first: leg.first_piece , count: leg.pieces } : null );
     this.fitted = true;
+  },
+
+  // The road that a piece of the line on the map belongs to.
+  pickPiece( piece ) {
+    const leg = this.answer.routes[ this.chosen ].legs.findIndex( ( each ) => piece >= each.first_piece && piece < each.first_piece + each.pieces );
+    if ( leg >= 0 && leg !== this.picked ) this.pick( this.way , leg );
   },
 
   async loadDrives() {
@@ -1434,16 +1524,21 @@ const Glare = {
     this.openId = drive.id;
     // The time first: with the two ends it says which saved drive this is.
     this.setTime( this.minutesOf( drive.leave ) );
+    this.setEngine( drive.engine );
+    this.fill( drive );
+    return this.check();
+  },
+
+  // Puts the places of a drive in the form.
+  fill( drive ) {
     this.ends.start = null;
     this.stops.slice().forEach( ( side ) => this.dropStop( side ) );
     drive.stops.forEach( ( stop ) => this.addStop( stop ) );
     this.paintStops();
     this.setEnd( "end" , drive.end );
     this.setEnd( "start" , drive.start );
-    this.setEngine( drive.engine );
     // Another drive: its answer is shown from the top, as the first one is.
     this.fresh = true;
-    return this.check();
   },
 
   async save() {
@@ -1457,7 +1552,7 @@ const Glare = {
     }
     this.wanted = "check";
     const { short } = this;
-    const drive = { start: this.ends.start , end: this.ends.end , stops: this.chosenStops() , leave: Dom.get( "glare-time" ).value , engine: Dom.get( "glare-engine" ).value || "osrm" };
+    const drive = { start: this.ends.start , end: this.ends.end , stops: this.chosenStops() , leave: Dom.get( "glare-time" ).value , engine: this.engine() };
     await Dom.form( {
       title: I18n.get( "glare.save_title" ),
       fields: [ { name: "name" , label: I18n.get( "glare.name_label" ) , value: I18n.get( "glare.default_name" ).replace( "{start}" , () => short( drive.start ) ).replace( "{end}" , () => short( drive.end ) ).slice( 0 , 80 ) , placeholder: I18n.get( "glare.name_example" ) , required: true , maxLength: 80 } ],

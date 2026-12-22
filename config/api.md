@@ -4882,6 +4882,7 @@ Puts back a drive you deleted in the last ten minutes.
 | Method | Path | Summary | Who may call |
 |---|---|---|---|
 | POST | [`/api/glare/check`](#post-apiglarecheck) | Check a drive for sun glare | browser session or API key, anyone signed in |
+| POST | [`/api/glare/import`](#post-apiglareimport) | Read a drive from a Google Maps link | browser session or API key, anyone signed in |
 | POST | [`/api/glare/search`](#post-apiglaresearch) | Search for an address | browser session or API key, anyone signed in |
 | GET | [`/api/glare/services`](#get-apiglareservices) | Route services you can use | browser session or API key, anyone signed in |
 
@@ -5003,6 +5004,44 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `routes[].year[].strong_seconds` | integer | yes |  |  |
 | `routes[].year_levels` | array of string | yes |  | Empty unless with_line. For each day in year, one digit for leaving at every 10 minutes from 00:00: 0 no glare, 1 some, 2 strong for under half as long as at the route's worst, 3 strong for half as long or more. |
 | `timezone` | string | yes |  |  |
+
+### POST /api/glare/import
+
+Read a drive from a Google Maps link
+
+The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. The roads are planned again by the route service, so they can differ from Google's.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`glare_import`](mcp.md#glare_import) |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `link` | string | yes | at most 8000 characters | A Google Maps directions link, long or short, or the link of a My Map that anyone with the link can view. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `drives` | array of object | yes |  | One for directions. A My Map has one for each of its directions, or without any, one for each layer of places. |
+| `drives[].end` | object | yes |  |  |
+| `drives[].end.lat` | number | yes |  |  |
+| `drives[].end.lon` | number | yes |  |  |
+| `drives[].end.name` | string | yes |  |  |
+| `drives[].name` | string | yes |  | What the map calls it. Empty for directions. |
+| `drives[].start` | object | yes |  |  |
+| `drives[].start.lat` | number | yes |  |  |
+| `drives[].start.lon` | number | yes |  |  |
+| `drives[].start.name` | string | yes |  |  |
+| `drives[].stops` | array of object | yes |  |  |
+| `drives[].stops[].lat` | number | yes |  |  |
+| `drives[].stops[].lon` | number | yes |  |  |
+| `drives[].stops[].name` | string | yes |  |  |
 
 ### POST /api/glare/search
 

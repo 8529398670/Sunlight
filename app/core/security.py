@@ -856,7 +856,7 @@ VIEW_ONLY_ALLOWED = re.compile(
     r"|api/keys/self/mint|api/keys/self/revoke"
     # Reads in all but name: a drive goes in the body so that addresses stay
     # out of URLs and the logs that keep them.
-    r"|api/glare/search|api/glare/check)$"
+    r"|api/glare/search|api/glare/import|api/glare/check)$"
 )
 
 

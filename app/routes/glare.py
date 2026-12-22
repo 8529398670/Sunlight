@@ -17,7 +17,7 @@ from starlette.requests import Request
 
 from app.apidocs import NoInput , Reply , route
 from app.apidocs import Request as RequestType
-from app.core import geocode , glare , outbound
+from app.core import geocode , glare , google_maps , outbound
 from app.models import places
 from app.roads import access as roads
 from app.roads.access import DEFAULT_ENGINE
@@ -104,6 +104,53 @@ def search_addresses( request: Request , body: SearchAddresses ) -> SearchAddres
         print( f"[glare] {error}" , flush=True )
         raise Refused( 409 , "the address search did not answer; try again in a moment" ) from None
     return SearchAddressesReply( addresses=[ FoundAddress( name=each.name , lat=each.lat , lon=each.lon ) for each in found ] )
+
+
+class ImportDrive( RequestType ):
+    link: Annotated[ str , Meta( max_length=8000 , description="A Google Maps directions link, long or short, or the link of a My Map that anyone with the link can view." ) ]
+
+
+class ImportedDrive( Reply ):
+    name: Annotated[ str , Meta( description="What the map calls it. Empty for directions." ) ]
+    start: FoundAddress
+    stops: list[ FoundAddress ]
+    end: FoundAddress
+
+
+class ImportDriveReply( Reply ):
+    drives: Annotated[ list[ ImportedDrive ] , Meta( description="One for directions. A My Map has one for each of its directions, or without any, one for each layer of places." ) ]
+
+
+@route(
+    "POST /api/glare/import" , summary="Read a drive from a Google Maps link" ,
+    tag="Glare" , errors=( 409 , ) ,
+    description="The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. "
+    "A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. "
+    "The roads are planned again by the route service, so they can differ from Google's." ,
+    mcp_note="Pass the places to glare_check." ,
+    mcp="glare_import" , read_only=True ,
+)
+def import_drive( request: Request , body: ImportDrive ) -> ImportDriveReply:
+    def find( name: str , near: tuple[ float , float ] | None ) -> tuple[ float , float ] | None:
+        found = geocode.addresses( name , near )
+        return ( found[ 0 ].lat , found[ 0 ].lon ) if found else None
+
+    def spot( place: google_maps.Place ) -> FoundAddress:
+        return FoundAddress( name=place.name , lat=place.lat or 0.0 , lon=place.lon or 0.0 )
+
+    try:
+        found = [ google_maps.placed( each , find ) for each in google_maps.drives( body.link ) ]
+    except google_maps.LinkError as error:
+        raise Refused( 400 , str( error ) ) from None
+    except outbound.FetchError as error:
+        print( f"[glare] {error}" , flush=True )
+        raise Refused( 409 , "Google Maps or the address search did not answer; try again in a moment" ) from None
+    usable = [ each for each in found if len( each.places ) <= STOPS_MOST + 2 ]
+    if not usable:
+        raise Refused( 400 , f"that route has more than {STOPS_MOST} stops" )
+    return ImportDriveReply( drives=[
+        ImportedDrive( name=each.name , start=spot( each.places[ 0 ] ) , stops=[ spot( stop ) for stop in each.places[ 1:-1 ] ] , end=spot( each.places[ -1 ] ) ) for each in usable
+    ] )
 
 
 class CheckGlare( RequestType ):

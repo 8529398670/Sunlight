@@ -1,0 +1,269 @@
+"""Drives read from Google Maps links: directions, whose places are in the
+link itself, and My Maps, which Google also answers as KML.
+
+Only a short link and a My Map are fetched, each from a fixed Google host. A
+link is taken apart and asked for again from its id, never fetched as given.
+"""
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ElementTree
+from collections.abc import Callable
+from dataclasses import dataclass
+from urllib.parse import parse_qs , unquote_plus , urlsplit
+
+from app.core import outbound
+
+SHORT_HOSTS = ( "maps.app.goo.gl" , "goo.gl" )
+MAP_HOST = "www.google.com"
+GOOGLE_HOST = re.compile( r"(?:(?:www|maps|drive)\.)?google\.(?:com|[a-z]{2}|com?\.[a-z]{2})" )
+MAP_ID = re.compile( r"[A-Za-z0-9_-]{10,100}" )
+SPOT = re.compile( r"\s*([-+]?\d{1,2}(?:\.\d+)?)\s*,\s*([-+]?\d{1,3}(?:\.\d+)?)\s*" )
+NAME_MOST = 200
+DRIVES_MOST = 20
+
+KML = "{http://www.opengis.net/kml/2.2}"
+
+
+class LinkError( Exception ):
+    """The link holds no drive that can be used. The message is for the user."""
+
+
+@dataclass( frozen=True )
+class Place:
+    """lat and lon are None for a place the link only names."""
+
+    name: str
+    lat: float | None = None
+    lon: float | None = None
+
+
+@dataclass( frozen=True )
+class Drive:
+    name: str
+    places: list[ Place ]
+
+
+def drives( link: str ) -> list[ Drive ]:
+    """Every drive the link holds, each with at least two places."""
+    link = link.strip()
+    if "://" not in link:
+        link = "https://" + link
+    host , path , query = _parts( link )
+    if host in SHORT_HOSTS:
+        if not re.fullmatch( r"/(?:maps/)?[A-Za-z0-9_-]{4,64}" , path ):
+            raise LinkError( "that short link is not a Google Maps link" )
+        found = outbound.redirect( host , path )
+        if not found:
+            raise LinkError( "that short link leads nowhere; copy it again from Google Maps" )
+        host , path , query = _parts( found )
+    if not GOOGLE_HOST.fullmatch( host ):
+        raise LinkError( "that is not a Google Maps link" )
+    if map_id := _map_id( host , path , query ):
+        return _my_map( map_id )
+    return [ _directions( path , query ) ]
+
+
+def _parts( link: str ) -> tuple[ str , str , dict[ str , list[ str ] ] ]:
+    try:
+        parts = urlsplit( link )
+        return ( parts.hostname or "" ).lower() , parts.path , parse_qs( parts.query )
+    except ValueError:
+        raise LinkError( "that is not a Google Maps link" ) from None
+
+
+def _map_id( host: str , path: str , query: dict[ str , list[ str ] ] ) -> str:
+    """A My Map is a file in Drive too, under the same id."""
+    found = ""
+    if re.match( r"/maps/d/" , path ):
+        found = query.get( "mid" , [ "" ] )[ 0 ]
+        if not found:
+            raise LinkError( "that My Maps link does not say which map it is" )
+    elif host.startswith( "drive." ):
+        inside = re.match( r"/file/d/([^/]+)" , path )
+        found = inside.group( 1 ) if inside else query.get( "id" , [ "" ] )[ 0 ]
+    if found and not MAP_ID.fullmatch( found ):
+        raise LinkError( "that My Maps link does not say which map it is" )
+    return found
+
+
+# --- directions -------------------------------------------------------------
+
+
+def _directions( path: str , query: dict[ str , list[ str ] ] ) -> Drive:
+    after = re.match( r"/maps/dir/(.*)" , path )
+    if after and after.group( 1 ).strip( "/" ):
+        places = _from_path( after.group( 1 ) )
+    else:
+        # The two kinds of link that carry the places in the query.
+        start = query.get( "origin" ) or query.get( "saddr" ) or [ "" ]
+        stops = query.get( "waypoints" , [ "" ] )[ 0 ].split( "|" )
+        ends = ( query.get( "destination" ) or query.get( "daddr" ) or [ "" ] )[ 0 ].split( " to:" )
+        if not start[ 0 ] and not ends[ 0 ]:
+            raise LinkError( "that link has no directions in it; open the route in Google Maps and share that" )
+        places = [ _place( start[ 0 ] ) , *( _place( each ) for each in stops if each.strip() ) , *( _place( each ) for each in ends ) ]
+    if len( places ) < 2:
+        raise LinkError( "that link has only one place in it" )
+    if any( not each.name for each in places ):
+        raise LinkError( "that route starts or ends at \"your location\", which the link does not give; put an address there in Google Maps and share it again" )
+    return Drive( name="" , places=places )
+
+
+def _place( words: str ) -> Place:
+    words = " ".join( words.split() )[ :NAME_MOST ]
+    spot = SPOT.fullmatch( words )
+    if spot and _on_earth( float( spot[ 1 ] ) , float( spot[ 2 ] ) ):
+        return _nameless( float( spot[ 1 ] ) , float( spot[ 2 ] ) )
+    return Place( name=words )
+
+
+def _nameless( lat: float , lon: float ) -> Place:
+    # No comma: a place is shown by what its name has before the first one.
+    return Place( name=f"{lat:.5f} {lon:.5f}" , lat=lat , lon=lon )
+
+
+def _on_earth( lat: float , lon: float ) -> bool:
+    return -90 <= lat <= 90 and -180 <= lon <= 180
+
+
+def _from_path( rest: str ) -> list[ Place ]:
+    """A/B/C/@view/data=…: the names, and in data where each of them is."""
+    named: list[ Place ] = []
+    data = ""
+    for part in rest.split( "/" ):
+        if part.startswith( "data=" ):
+            data = part[ 5: ]
+        elif part.startswith( ( "@" , "am=" ) ) or data:
+            continue
+        else:
+            named.append( _place( unquote_plus( part ) ) )
+    while named and not named[ -1 ].name:
+        named.pop()
+    points = _waypoints( unquote_plus( data ) )
+    if len( points ) != len( named ):
+        return named
+    places: list[ Place ] = []
+    for place , ( spot , through ) in zip( named , points ):
+        if place.lat is None and place.name and spot:
+            place = Place( name=place.name , lat=spot[ 0 ] , lon=spot[ 1 ] )
+        # Points the route was dragged through come after the place before them.
+        places += [ place , *( _nameless( *each ) for each in through ) ]
+    return places
+
+
+Node = tuple[ str , str , "str | list[ Node ]" ]
+Spot = tuple[ float , float ]
+
+
+def _tree( data: str ) -> list[ Node ]:
+    """Google's nested notation: !<field><kind><value>, where the value of
+    kind m is how many of the entries after it are inside it."""
+    entries = re.findall( r"!(\d+)([a-z])([^!]*)" , data )
+
+    def take( at: int , end: int , depth: int ) -> list[ Node ]:
+        nodes: list[ Node ] = []
+        while at < end:
+            field , kind , value = entries[ at ]
+            at += 1
+            if kind == "m" and value.isdecimal() and depth < 20:
+                inside = min( end , at + int( value ) )
+                nodes.append( ( field , kind , take( at , inside , depth + 1 ) ) )
+                at = inside
+            else:
+                nodes.append( ( field , kind , value ) )
+        return nodes
+
+    return take( 0 , len( entries ) , 0 )
+
+
+def _waypoints( data: str ) -> list[ tuple[ Spot | None , list[ Spot ] ] ]:
+    """Where each place of the directions is, if data says, and the points the
+    route was dragged through after it."""
+    def inside( nodes: object , field: str ) -> list[ list[ Node ] ]:
+        return [ value for name , kind , value in nodes if name == field and kind == "m" ] if isinstance( nodes , list ) else []
+
+    def spot( nodes: list[ Node ] ) -> Spot | None:
+        values = { name: value for name , kind , value in nodes if kind == "d" }
+        try:
+            lon , lat = float( values[ "1" ] ) , float( values[ "2" ] )
+        except ( KeyError , ValueError , TypeError ):
+            return None
+        return ( lat , lon ) if _on_earth( lat , lon ) else None
+
+    for outer in inside( _tree( data ) , "4" ):
+        for route in inside( outer , "4" ):
+            found = []
+            for waypoint in inside( route , "1" ):
+                at = next( ( spot( each ) for each in inside( waypoint , "2" ) ) , None )
+                through = [ spot( each ) for via in inside( waypoint , "3" ) for each in inside( via , "1" ) ]
+                found.append( ( at , [ each for each in through if each ] ) )
+            if found:
+                return found
+    return []
+
+
+# --- My Maps ----------------------------------------------------------------
+
+
+def _my_map( map_id: str ) -> list[ Drive ]:
+    try:
+        body , _ = outbound.fetch( MAP_HOST , f"/maps/d/kml?mid={map_id}&forcekml=1" )
+    except outbound.StatusError as error:
+        if error.status in ( 401 , 403 , 404 ) or error.elsewhere:
+            raise LinkError( "Google did not share that map; in My Maps, set Share to \"Anyone with this link can view\"" ) from None
+        raise
+    # A map has no use for either, and an entity can grow without end.
+    if "<!DOCTYPE" in body or "<!ENTITY" in body:
+        raise LinkError( "that map could not be read" )
+    try:
+        document = ElementTree.fromstring( body )
+    except ElementTree.ParseError:
+        raise LinkError( "Google did not share that map; in My Maps, set Share to \"Anyone with this link can view\"" ) from None
+    title = _text( document.find( f"{KML}Document" ) , "name" )
+    routes: list[ Drive ] = []
+    layers: list[ Drive ] = []
+    for folder in document.iter( f"{KML}Folder" ):
+        marks = folder.findall( f"{KML}Placemark" )
+        places = [ place for mark in marks if ( place := _mark( mark ) ) ]
+        if len( places ) < 2:
+            continue
+        # A layer of directions is a line with its places after it, in order.
+        directions = any( mark.find( f"{KML}LineString" ) is not None for mark in marks )
+        ( routes if directions else layers ).append( Drive( name=_text( folder , "name" ) or title , places=places ) )
+    # Without directions, the places of a layer in the order it lists them.
+    found = ( routes or layers )[ :DRIVES_MOST ]
+    if not found:
+        raise LinkError( "that map has no directions and no list of places in it" )
+    return found
+
+
+def _text( node: ElementTree.Element | None , tag: str ) -> str:
+    return " ".join( ( node.findtext( f"{KML}{tag}" ) or "" ).split() )[ :NAME_MOST ] if node is not None else ""
+
+
+def _mark( mark: ElementTree.Element ) -> Place | None:
+    spot = ( mark.findtext( f"{KML}Point/{KML}coordinates" ) or "" ).strip().split( "," )
+    try:
+        lon , lat = float( spot[ 0 ] ) , float( spot[ 1 ] )
+    except ( IndexError , ValueError ):
+        return None
+    if not _on_earth( lat , lon ):
+        return None
+    name = _text( mark , "name" )
+    return Place( name=name , lat=lat , lon=lon ) if name else _nameless( lat , lon )
+
+
+def placed( drive: Drive , find: Callable[ [ str , Spot | None ] , Spot | None ] ) -> Drive:
+    """The drive with every place found that the link only named. find gets a
+    name and somewhere it is likely to be near."""
+    known = next( ( ( each.lat , each.lon ) for each in drive.places if each.lat is not None and each.lon is not None ) , None )
+    places = []
+    for place in drive.places:
+        if place.lat is None:
+            spot = find( place.name , known )
+            if not spot:
+                raise LinkError( f"\"{place.name}\" was not found; type its address instead" )
+            place = Place( name=place.name , lat=spot[ 0 ] , lon=spot[ 1 ] )
+            known = known or spot
+        places.append( place )
+    return Drive( name=drive.name , places=places )

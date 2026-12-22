@@ -3174,6 +3174,33 @@
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": true,
+        "title": "Read a drive from a Google Maps link"
+      },
+      "description": "The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. The roads are planned again by the route service, so they can differ from Google's. Pass the places to glare_check.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "link": {
+            "description": "A Google Maps directions link, long or short, or the link of a My Map that anyone with the link can view.",
+            "maxLength": 8000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "link"
+        ],
+        "type": "object"
+      },
+      "name": "glare_import",
+      "route": "POST /api/glare/import",
+      "title": "Read a drive from a Google Maps link"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
         "title": "Search for an address"
       },
       "description": "Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Photon and Nominatim, two public OpenStreetMap searches. Pass a result's lat and lon to glare_check.",

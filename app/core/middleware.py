@@ -39,11 +39,12 @@ IPNetwork = Union[ ipaddress.IPv4Network , ipaddress.IPv6Network ]
 # will visibly break -- the fix is to vendor the file, not to loosen the
 # policy.
 #
-# The one exception is the globe's map tiles (static/js/globe.js): pictures
-# from Esri's map server, which the browser fetches or loads as images. Nothing
-# from it can run. OpenStreetMap's own tiles need a Referer, which would tell
-# it this app's address.
-MAP_TILES = "https://services.arcgisonline.com"
+# The one exception is the maps: Esri's pictures for the globe and the Glare
+# screen's satellite map (static/js/globe.js, route_map.js), and OpenFreeMap's
+# street map. The browser fetches them as data or images; nothing from either
+# can run. OpenStreetMap's own tiles need a Referer, which would tell it this
+# app's address.
+MAP_TILES = "https://services.arcgisonline.com https://tiles.openfreemap.org"
 CONTENT_SECURITY_POLICY = "; ".join(
     [
         "default-src 'self'" ,

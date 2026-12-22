@@ -13456,6 +13456,163 @@
         ]
       }
     },
+    "/api/glare/import": {
+      "post": {
+        "description": "The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. The roads are planned again by the route service, so they can differ from Google's.",
+        "operationId": "post_api_glare_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "link": {
+                    "description": "A Google Maps directions link, long or short, or the link of a My Map that anyone with the link can view.",
+                    "maxLength": 8000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "link"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "drives": {
+                      "description": "One for directions. A My Map has one for each of its directions, or without any, one for each layer of places.",
+                      "items": {
+                        "properties": {
+                          "end": {
+                            "properties": {
+                              "lat": {
+                                "type": "number"
+                              },
+                              "lon": {
+                                "type": "number"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "lat",
+                              "lon",
+                              "name"
+                            ],
+                            "type": "object"
+                          },
+                          "name": {
+                            "description": "What the map calls it. Empty for directions.",
+                            "type": "string"
+                          },
+                          "start": {
+                            "properties": {
+                              "lat": {
+                                "type": "number"
+                              },
+                              "lon": {
+                                "type": "number"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "lat",
+                              "lon",
+                              "name"
+                            ],
+                            "type": "object"
+                          },
+                          "stops": {
+                            "items": {
+                              "properties": {
+                                "lat": {
+                                  "type": "number"
+                                },
+                                "lon": {
+                                  "type": "number"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "lat",
+                                "lon",
+                                "name"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "end",
+                          "name",
+                          "start",
+                          "stops"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "drives"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read a drive from a Google Maps link",
+        "tags": [
+          "Glare"
+        ]
+      }
+    },
     "/api/glare/search": {
       "post": {
         "description": "Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Photon and Nominatim, two public OpenStreetMap searches.",

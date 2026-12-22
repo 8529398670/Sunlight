@@ -785,7 +785,13 @@
                 </div>
                 <div class="col-12 order-xl-last">
                   <div id="glare-stops" role="group" data-i18n-attr="aria-label:glare.stops_label"></div>
-                  <button id="glare-add-stop" type="button" class="btn btn-sm btn-outline-secondary"><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="glare.add_stop"></span></button>
+                  <label for="glare-link" class="form-label" data-i18n="glare.link_label"></label>
+                  <div class="input-group">
+                    <input id="glare-link" class="form-control" type="text" inputmode="url" maxlength="8000" autocomplete="off" data-no-track data-i18n-attr="placeholder:glare.link_placeholder" aria-describedby="glare-link-hint" />
+                    <button id="glare-import" type="button" class="btn btn-outline-secondary" data-i18n="glare.link_import"></button>
+                  </div>
+                  <div id="glare-link-hint" class="form-text" data-i18n="glare.link_hint"></div>
+                  <div id="glare-link-results" class="mt-2" aria-live="polite"></div>
                 </div>
                 <div class="col-sm-6 col-xl-4">
                   <label for="glare-engine" class="form-label" data-i18n="glare.engine_label"></label>
@@ -809,10 +815,12 @@
                 </div>
                 </div>
                 <p id="glare-no-service" class="alert alert-warning mt-3 mb-0" data-i18n="glare.no_service" hidden></p>
+                <p id="glare-checking" class="mt-3 mb-0" role="status" hidden><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span><span data-i18n="glare.checking"></span></p>
                 <p id="glare-problem" class="alert alert-danger mt-3 mb-0" role="alert" hidden></p>
                 <div class="glare-buttons d-flex flex-wrap gap-2 mt-3">
                   <button id="glare-check" type="submit" class="btn btn-primary" data-i18n="glare.check"></button>
                   <button id="glare-edit-toggle" type="button" class="btn btn-outline-secondary" aria-expanded="true" aria-controls="glare-edit" hidden><i class="bi bi-pencil" aria-hidden="true"></i> <span data-i18n="glare.edit"></span></button>
+                  <button id="glare-add-stop" type="button" class="btn btn-outline-secondary" data-i18n-attr="title:glare.add_stop"><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="glare.add_stop"></span></button>
                   <button id="glare-swap" type="button" class="btn btn-outline-secondary" data-i18n-attr="title:glare.swap"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> <span data-i18n="glare.swap"></span></button>
                   <button id="glare-save" type="button" class="btn btn-outline-secondary" data-write><i class="bi bi-bookmark" aria-hidden="true"></i> <span data-i18n="glare.save"></span></button>
                 </div>
@@ -886,10 +894,10 @@
               <p class="form-text m-0" data-i18n="glare.not_counted"></p>
             </div>
             <div class="glare-side">
-              <section class="card glare-map-card">
+              <section id="glare-map-card" class="card">
                 <div class="card-body">
                   <h3 class="visually-hidden" data-i18n="glare.map_heading"></h3>
-                  <div id="glare-globe" class="sun-globe"></div>
+                  <div id="glare-route-map" class="sun-globe route-map"></div>
                   <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
                     <div class="d-flex align-items-center gap-2">
                       <label for="glare-map" data-i18n="globe.map_label"></label>
@@ -898,14 +906,7 @@
                         <option value="satellite" data-i18n="globe.map_satellite"></option>
                       </select>
                     </div>
-                    <div class="form-check form-switch mb-0">
-                      <input id="glare-shading" class="form-check-input" type="checkbox" role="switch" />
-                      <label for="glare-shading" class="form-check-label" data-i18n="globe.shading"></label>
-                    </div>
-                    <div class="btn-group">
-                      <button id="glare-far" type="button" class="btn btn-outline-secondary" data-i18n="globe.far"></button>
-                      <button id="glare-near" type="button" class="btn btn-outline-secondary" data-i18n="glare.whole_route"></button>
-                    </div>
+                    <button id="glare-near" type="button" class="btn btn-outline-secondary" data-i18n="glare.whole_route"></button>
                   </div>
                   <p class="form-text mb-0 mt-2" data-i18n="glare.map_hint"></p>
                 </div>
@@ -2269,6 +2270,7 @@
   <script src="/js/sun_math.js"></script>
   <script src="/js/places.js"></script>
   <script src="/js/globe.js"></script>
+  <script src="/js/route_map.js"></script>
   <script src="/js/sky.js"></script>
   <script src="/js/today.js"></script>
   <script src="/js/clocks.js"></script>

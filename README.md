@@ -7,7 +7,7 @@ Daylight, clock changes and the sun, for any place.
 | Today | First light, sunrise, solar noon, sunset, last light and day length for any date, and a week with Willy Weather's times beside the calculated ones |
 | Clock changes | The same sun on three clocks: as it is, summer clock all year, winter clock all year |
 | Sun and shade | The sunniest and least sunny parts of the Earth over a year or on one day, a day or a year played on the globe, the sun, moon and angle of the sunlight around it to show why, the Earth going around the Sun and turning as it goes through the year, two places compared, and where the sun stands over a place: its path, direction, height and the shadows it makes |
-| Glare | When the sun will be in your eyes on a drive: where along the route and on which leg, which route has less, with stops you add, the times of day each road has glare from the morning and the evening sun, and when it is clear to leave, there and back, that day and through the year |
+| Glare | When the sun will be in your eyes on a drive: where along the route and on which leg, which route has less, with stops you add or a route from a Google Maps link, the times of day each road has glare from the morning and the evening sun, and when it is clear to leave, there and back, that day and through the year |
 | Solar system | The planets on any day, and how the Earth leans |
 
 Places are searched by city or ZIP code, drives by address, and both are saved
@@ -69,13 +69,18 @@ them all), and `~/.config/sunlight/` the data. The API is in
   States, and kept for 12 hours. `willyweather.enabled` in Settings turns it off.
 - **Globe:** [CesiumJS](https://cesium.com/platform/cesiumjs/) with Esri's
   satellite and street maps. The browser fetches the map from Esri.
+- **Glare map:** [MapLibre GL](https://maplibre.org) with
+  [OpenFreeMap](https://openfreemap.org)'s street map, no key, or Esri's
+  satellite pictures.
+- **Google Maps links:** directions carry their places in the link. A short link
+  and a My Map (shared with anyone with the link) are read from Google.
 
 ## The code
 
 Built from the python-webserver template. What is this app's own:
 
 - `app/routes/places.py`, `app/routes/sun.py`, `app/models/places.py`
-- `app/core/sun.py`, `glare.py`, `geocode.py`, `willyweather.py`, `outbound.py`
+- `app/core/sun.py`, `glare.py`, `geocode.py`, `google_maps.py`, `willyweather.py`, `outbound.py`
 - `app/routes/glare.py`, `drives.py`, `addresses.py`, `providers.py`, and
   `app/models/drives.py`, `addresses.py`
 - `app/roads/`, `app/models/provider_keys.py`: the route services and their keys,
@@ -83,6 +88,6 @@ Built from the python-webserver template. What is this app's own:
 - `app/models/key_import.py`, `scripts/backroad_keys.py`: copy the keys from
   Backroad Route Finder (`manage import-provider-keys`; the script says how)
 - `static/js/`: `places`, `today`, `clocks`, `shade`, `compare`, `glare`, `providers`,
-  `solar_system`, `globe`, `orbit`, `sky`, `sun_math`, `clock_rules`
+  `solar_system`, `globe`, `route_map`, `orbit`, `sky`, `sun_math`, `clock_rules`
 
 What comes next is in [TODO.md](TODO.md).

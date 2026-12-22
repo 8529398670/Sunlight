@@ -80,6 +80,7 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`files_restore_bulk`](#files_restore_bulk) | [`POST /api/bulk/files/restore`](api.md#post-apibulkfilesrestore) | any key | Restore a deleted file, for many at once |
 | [`files_start_upload`](#files_start_upload) | [`POST /api/files`](api.md#post-apifiles) | any key | Start uploading a file |
 | [`glare_check`](#glare_check) | [`POST /api/glare/check`](api.md#post-apiglarecheck) | any key | Check a drive for sun glare |
+| [`glare_import`](#glare_import) | [`POST /api/glare/import`](api.md#post-apiglareimport) | any key | Read a drive from a Google Maps link |
 | [`glare_search_address`](#glare_search_address) | [`POST /api/glare/search`](api.md#post-apiglaresearch) | any key | Search for an address |
 | [`glare_services`](#glare_services) | [`GET /api/glare/services`](api.md#get-apiglareservices) | any key | Route services you can use |
 | [`label_my_session`](#label_my_session) | [`POST /api/account/sessions/{session_id}/label`](api.md#post-apiaccountsessionssession_idlabel) | any key | Name one of your devices |
@@ -1369,6 +1370,22 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `stops[].lon` | number | yes | -180 to 180 |  |
 | `timezone` | string | no | at most 64 characters | The start's time zone, such as America/New_York. Left out, it is looked up. |
 | `with_line` | boolean | no |  | Also answer each route's line, for drawing it on a map, and day_levels. |
+
+## glare_import
+
+The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. The roads are planned again by the route service, so they can differ from Google's. Pass the places to glare_check.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/glare/import`](api.md#post-apiglareimport) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `link` | string | yes | at most 8000 characters | A Google Maps directions link, long or short, or the link of a My Map that anyone with the link can view. |
 
 ## glare_search_address
 
