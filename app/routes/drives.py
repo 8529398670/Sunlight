@@ -14,7 +14,7 @@ from app.models import RestoreError , to_iso
 from app.models import drives as models
 from app.roads.providers import ENGINES
 from app.routes.admin import OkReply
-from app.routes.glare import DEFAULT_ENGINE , STOPS_MOST , ClockTime , EngineChoice , clock_of , minutes_of
+from app.routes.glare import DEFAULT_ENGINE , STOPS_MOST , ClockTime , DrawnLine , EngineChoice , clock_of , line_of , minutes_of
 from app.routes.helpers import DateTime , Page , Paged , Refused , cut_page , get_store , restore_refusal
 
 NO_SUCH_DRIVE = "no such drive"
@@ -32,6 +32,7 @@ class Drive( Reply ):
     start: DriveEnd
     end: DriveEnd
     stops: Annotated[ list[ DriveEnd ] , Meta( description="Driven through in this order." ) ]
+    line: Annotated[ str , Meta( description="The roads it follows, as an encoded polyline with 5 decimals. Empty when the route service chooses them." ) ]
     leave: Annotated[ str , Meta( description="The usual time to leave, as HH:MM where the drive starts." ) ]
     engine: str
     created_at: DateTime
@@ -44,6 +45,7 @@ def _row( drive: models.Drive ) -> Drive:
         start=DriveEnd( name=drive.start.name , lat=drive.start.lat , lon=drive.start.lon ) ,
         end=DriveEnd( name=drive.end.name , lat=drive.end.lat , lon=drive.end.lon ) ,
         stops=[ DriveEnd( name=stop.name , lat=stop.lat , lon=stop.lon ) for stop in drive.stops ] ,
+        line=drive.line ,
         leave=clock_of( drive.leave_minutes ) ,
         engine=drive.engine ,
         created_at=to_iso( drive.created_at ) ,
@@ -62,7 +64,7 @@ class DrivesReply( Paged ):
     "GET /api/drives" , summary="List your drives" ,
     tag="Drives" ,
     description="The drives you saved, by name, a page at a time." ,
-    mcp_note="Pass a drive's start, end, stops, leave and engine to glare_check; its places take lat and lon only." ,
+    mcp_note="Pass a drive's start, end, stops, line, leave and engine to glare_check; its places take lat and lon only." ,
     mcp="drives_list" , read_only=True ,
 )
 def list_drives( request: Request , body: ListDrives ) -> DrivesReply:
@@ -83,6 +85,7 @@ class SaveDrive( RequestType ):
     leave: Annotated[ ClockTime , Meta( min_length=5 ) ]
     engine: EngineChoice = DEFAULT_ENGINE
     stops: Annotated[ list[ NamedSpot ] , Meta( max_length=STOPS_MOST , description="Driven through in this order." ) ] = []
+    line: DrawnLine = ""
 
 
 @route(
@@ -95,10 +98,11 @@ class SaveDrive( RequestType ):
 def save_drive( request: Request , body: SaveDrive ) -> Drive:
     if body.engine not in ENGINES:
         raise Refused( 400 , "unknown route service" )
+    line_of( body.line , ( body.start.lat , body.start.lon ) , ( body.end.lat , body.end.lon ) )
     start , end = ( models.Spot( each.name , each.lat , each.lon ) for each in ( body.start , body.end ) )
     stops = [ models.Spot( each.name , each.lat , each.lon ) for each in body.stops ]
     try:
-        return _row( models.save_drive( get_store( request ) , actor_from( request ).user.id , body.name , start , end , minutes_of( body.leave ) , body.engine , stops ) )
+        return _row( models.save_drive( get_store( request ) , actor_from( request ).user.id , body.name , start , end , minutes_of( body.leave ) , body.engine , stops , body.line ) )
     except models.BadDriveError as refusal:
         raise Refused( 400 , str( refusal ) ) from None
     except models.TooManyDrivesError as refusal:

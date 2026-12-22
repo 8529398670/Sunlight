@@ -8,6 +8,10 @@ const Glare = {
   // "stop-" and a number that is never used again.
   stops: [],
   stopsMade: 0,
+  // The roads an imported drive was drawn with, as the server encodes them,
+  // and the places they were drawn between: { roads , places } or null. They
+  // hold only while the form has those places.
+  drawn: null,
   // As many as the server takes (STOPS_MOST in app/routes/glare.py).
   stopsMost: 10,
   // The drive and the way back, which is planned as a drive of its own. Each
@@ -81,6 +85,7 @@ const Glare = {
       Dom.press( Dom.get( "glare-import" ) , () => this.importLink() )( event );
     } );
     Dom.onPress( Dom.get( "glare-import" ) , () => this.importLink() );
+    Dom.get( "glare-follow" ).addEventListener( "change" , () => { this.paintSaved(); this.again(); } );
     Dom.onPress( Dom.get( "glare-here" ) , () => this.useHere() );
     Dom.onPress( Dom.get( "glare-save" ) , () => this.save() );
     Dom.onSubmit( Dom.get( "glare-form" ) , ( event ) => { event.preventDefault(); this.wanted = "check"; this.folds = true; return this.check(); } );
@@ -162,6 +167,15 @@ const Glare = {
 
   chosenStops() {
     return this.stops.map( ( side ) => this.ends[ side ] ).filter( Boolean );
+  },
+
+  placesKey() {
+    return this.sides().map( ( side ) => this.ends[ side ] ).filter( Boolean ).map( ( { lat , lon } ) => lat.toFixed( 5 ) + "," + lon.toFixed( 5 ) ).join( ";" );
+  },
+
+  // The drawn roads the drive is to follow, or "" to have it planned.
+  followed() {
+    return this.drawn && this.drawn.places === this.placesKey() && Dom.get( "glare-follow" ).checked ? this.drawn.roads : "";
   },
 
   // One more stop, after the others: a row of its own, with ids like an end's
@@ -303,13 +317,14 @@ const Glare = {
     const stops = this.chosenStops();
     const same = ( a , b ) => Math.abs( a.lat - b.lat ) < 0.00002 && Math.abs( a.lon - b.lon ) < 0.00002;
     const matches = this.drives.filter( ( drive ) => same( drive.start , start ) && same( drive.end , end )
-      && drive.stops.length === stops.length && drive.stops.every( ( stop , index ) => same( stop , stops[ index ] ) ) );
+      && drive.line === this.followed() && drive.stops.length === stops.length && drive.stops.every( ( stop , index ) => same( stop , stops[ index ] ) ) );
     return matches.find( ( drive ) => drive.leave === Dom.get( "glare-time" ).value ) || matches.find( ( drive ) => drive.id === this.openId ) || matches[ 0 ];
   },
 
   // The Save button says when this drive, at this time, is saved already, and
   // the address bar carries the saved drive's own address.
   paintSaved() {
+    Dom.show( Dom.get( "glare-follow-row" ) , Boolean( this.drawn ) && this.drawn.places === this.placesKey() );
     const drive = this.savedAs();
     const saved = Boolean( drive ) && drive.leave === Dom.get( "glare-time" ).value;
     const button = Dom.get( "glare-save" );
@@ -334,7 +349,7 @@ const Glare = {
     Dom.text( Dom.get( "glare-line-ends" ) , I18n.get( "glare.line" ).replace( "{start}" , () => start.name ).replace( "{end}" , () => end.name ) );
     Dom.text( Dom.get( "glare-line-more" ) , [
       ...( stops.length ? [ I18n.get( "glare.line_stops" ).replace( "{stops}" , () => stops.map( this.short ).join( ", " ) ) ] : [] ),
-      ...( service ? [ I18n.get( "glare.line_service" ).replace( "{service}" , () => service.textContent ) ] : [] ),
+      ...( this.followed() ? [ I18n.get( "glare.line_followed" ) ] : service ? [ I18n.get( "glare.line_service" ).replace( "{service}" , () => service.textContent ) ] : [] ),
     ].join( ". " ) );
   },
 
@@ -599,10 +614,10 @@ const Glare = {
     // Another answer on the screen fades instead (aria-busy).
     Dom.show( Dom.get( "glare-checking" ) , !this.answer || this.fresh );
     const { start , end } = this.ends;
-    const plan = async ( from , to , through ) => {
+    const plan = async ( from , to , through , line ) => {
       try {
         const answer = await Api.checkGlare( {
-          start: spot( from ), end: spot( to ), stops: through.map( spot ), date: Dom.get( "glare-date" ).value, leave: Dom.get( "glare-time" ).value,
+          start: spot( from ), end: spot( to ), stops: through.map( spot ), line, date: Dom.get( "glare-date" ).value, leave: Dom.get( "glare-time" ).value,
           engine: this.engine(), with_line: true,
         } );
         // Those of this answer, for the map and for its name.
@@ -612,7 +627,7 @@ const Glare = {
       }
     };
     try {
-      const [ there , back ] = await Promise.all( [ plan( start , end , stops ) , plan( end , start , stops.slice().reverse() ) ] );
+      const [ there , back ] = await Promise.all( [ plan( start , end , stops , this.followed() ) , plan( end , start , stops.slice().reverse() , "" ) ] );
       if ( asked !== this.asked ) return;
       const first = !this.answer || this.fresh;
       if ( first ) this.way = "there";
@@ -1536,6 +1551,9 @@ const Glare = {
     drive.stops.forEach( ( stop ) => this.addStop( stop ) );
     this.paintStops();
     this.setEnd( "end" , drive.end );
+    this.ends.start = drive.start;
+    this.drawn = drive.line ? { roads: drive.line , places: this.placesKey() } : null;
+    Dom.get( "glare-follow" ).checked = true;
     this.setEnd( "start" , drive.start );
     // Another drive: its answer is shown from the top, as the first one is.
     this.fresh = true;
@@ -1552,7 +1570,7 @@ const Glare = {
     }
     this.wanted = "check";
     const { short } = this;
-    const drive = { start: this.ends.start , end: this.ends.end , stops: this.chosenStops() , leave: Dom.get( "glare-time" ).value , engine: this.engine() };
+    const drive = { start: this.ends.start , end: this.ends.end , stops: this.chosenStops() , line: this.followed() , leave: Dom.get( "glare-time" ).value , engine: this.engine() };
     await Dom.form( {
       title: I18n.get( "glare.save_title" ),
       fields: [ { name: "name" , label: I18n.get( "glare.name_label" ) , value: I18n.get( "glare.default_name" ).replace( "{start}" , () => short( drive.start ) ).replace( "{end}" , () => short( drive.end ) ).slice( 0 , 80 ) , placeholder: I18n.get( "glare.name_example" ) , required: true , maxLength: 80 } ],

@@ -11149,6 +11149,10 @@
                             "description": "The usual time to leave, as HH:MM where the drive starts.",
                             "type": "string"
                           },
+                          "line": {
+                            "description": "The roads it follows, as an encoded polyline with 5 decimals. Empty when the route service chooses them.",
+                            "type": "string"
+                          },
                           "name": {
                             "type": "string"
                           },
@@ -11201,6 +11205,7 @@
                           "engine",
                           "id",
                           "leave",
+                          "line",
                           "name",
                           "start",
                           "stops"
@@ -11305,6 +11310,11 @@
                     "description": "HH:MM, 24-hour, on the clock where the drive starts.",
                     "minLength": 5,
                     "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d)?$",
+                    "type": "string"
+                  },
+                  "line": {
+                    "description": "The roads to follow from the start to the end, as an encoded polyline with 5 decimals, such as POST /api/glare/import (glare_import over MCP) answers. Empty lets the route service choose them.",
+                    "maxLength": 60000,
                     "type": "string"
                   },
                   "name": {
@@ -11419,6 +11429,10 @@
                       "description": "The usual time to leave, as HH:MM where the drive starts.",
                       "type": "string"
                     },
+                    "line": {
+                      "description": "The roads it follows, as an encoded polyline with 5 decimals. Empty when the route service chooses them.",
+                      "type": "string"
+                    },
                     "name": {
                       "type": "string"
                     },
@@ -11471,6 +11485,7 @@
                     "engine",
                     "id",
                     "leave",
+                    "line",
                     "name",
                     "start",
                     "stops"
@@ -11677,6 +11692,10 @@
                       "description": "The usual time to leave, as HH:MM where the drive starts.",
                       "type": "string"
                     },
+                    "line": {
+                      "description": "The roads it follows, as an encoded polyline with 5 decimals. Empty when the route service chooses them.",
+                      "type": "string"
+                    },
                     "name": {
                       "type": "string"
                     },
@@ -11729,6 +11748,7 @@
                     "engine",
                     "id",
                     "leave",
+                    "line",
                     "name",
                     "start",
                     "stops"
@@ -11843,6 +11863,10 @@
                       "description": "The usual time to leave, as HH:MM where the drive starts.",
                       "type": "string"
                     },
+                    "line": {
+                      "description": "The roads it follows, as an encoded polyline with 5 decimals. Empty when the route service chooses them.",
+                      "type": "string"
+                    },
                     "name": {
                       "type": "string"
                     },
@@ -11895,6 +11919,7 @@
                     "engine",
                     "id",
                     "leave",
+                    "line",
                     "name",
                     "start",
                     "stops"
@@ -12809,7 +12834,7 @@
     },
     "/api/glare/check": {
       "post": {
-        "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst, for the drive and for each leg. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.",
+        "description": "Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst, for the drive and for each leg. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service, and a line to Valhalla, which names and times its roads.",
         "operationId": "post_api_glare_check",
         "requestBody": {
           "content": {
@@ -12854,6 +12879,11 @@
                   "leave": {
                     "description": "When you leave, as HH:MM where the drive starts. Left out, now.",
                     "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d)?$",
+                    "type": "string"
+                  },
+                  "line": {
+                    "description": "The roads to follow from the start to the end, as an encoded polyline with 5 decimals, such as POST /api/glare/import (glare_import over MCP) answers. Empty lets the route service choose them.",
+                    "maxLength": 60000,
                     "type": "string"
                   },
                   "start": {
@@ -13458,7 +13488,7 @@
     },
     "/api/glare/import": {
       "post": {
-        "description": "The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. The roads are planned again by the route service, so they can differ from Google's.",
+        "description": "The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. A My Map also has the roads it draws. With directions they are planned again by the route service, so they can differ from Google's.",
         "operationId": "post_api_glare_import",
         "requestBody": {
           "content": {
@@ -13514,6 +13544,10 @@
                             ],
                             "type": "object"
                           },
+                          "line": {
+                            "description": "The roads as a My Map draws them, as an encoded polyline with 5 decimals. Empty when the link does not have them.",
+                            "type": "string"
+                          },
                           "name": {
                             "description": "What the map calls it. Empty for directions.",
                             "type": "string"
@@ -13562,6 +13596,7 @@
                         },
                         "required": [
                           "end",
+                          "line",
                           "name",
                           "start",
                           "stops"

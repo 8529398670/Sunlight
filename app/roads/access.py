@@ -8,7 +8,9 @@
   Access.why_not say whether an engine can be asked and, if not, why;
 - drive( access , points , engine_id , ask ): one engine's candidate routes
   through points, cached (base.cached_fetch), for the Glare screen. The
-  default engine is DEFAULT_ENGINE, OSRM, which needs no key.
+  default engine is DEFAULT_ENGINE, OSRM, which needs no key;
+- follow( access , line ): the roads under a line drawn elsewhere, from
+  Valhalla, the one engine asked that can say.
 
 A key is never returned to a screen; it only travels to the engine it belongs to.
 """
@@ -25,6 +27,7 @@ from app.models import provider_keys
 from app.models.users import get_owner_id
 from app.roads.providers import ENGINES , Candidate , ProviderError
 from app.roads.providers.base import Ask , Points , cached_fetch
+from app.roads.providers.valhalla import TRACE
 
 DEFAULT_ENGINE = "osrm"
 
@@ -138,3 +141,11 @@ def drive( access: Access , points: Points , engine_id: str = DEFAULT_ENGINE , a
         raise ProviderError( access.why_not( engine_id ) )
     return cached_fetch( ENGINES[ engine_id ] , points , ask or Ask() , access.keys.get( engine_id , "" ) , access.urls.get( engine_id , "" ) ,
                          min( access.timeout , DRIVE_TIMEOUT_S ) )
+
+
+def follow( access: Access , line: Points ) -> Candidate:
+    """The roads under line, with their names and times. Raises ProviderError
+    as drive does. The caller checks that the answer covers the line."""
+    if not access.usable( "valhalla" ):
+        raise ProviderError( access.why_not( "valhalla" ) )
+    return cached_fetch( TRACE , line , Ask() , "" , access.urls.get( "valhalla" , "" ) , min( access.timeout , DRIVE_TIMEOUT_S ) )[ 0 ]

@@ -19,26 +19,10 @@ from app.roads.providers import ENGINES , Candidate , ProviderError , base , goo
 from app.roads.providers.base import AVOID , NEVER , Ask
 from app.tests.route_support import RoutesTestCase
 
+encode = polyline.encode
 KEY_ONE = "abcd1234efgh5678"
 KEY_TWO = "zyxw9876vuts5432"
 POINTS = [ ( 39.9612 , -82.9988 ) , ( 40.2987 , -83.0680 ) ]
-
-
-def encode( coords: list[ tuple[ float , float ] ] , precision: int ) -> str:
-    """A Google encoded polyline, the reverse of polyline.decode."""
-    factor = 10 ** precision
-    out: list[ str ] = []
-    last = [ 0 , 0 ]
-    for lat , lon in coords:
-        for index , value in enumerate( ( round( lat * factor ) , round( lon * factor ) ) ):
-            delta = value - last[ index ]
-            last[ index ] = value
-            number = ~( delta << 1 ) if delta < 0 else delta << 1
-            while number >= 0x20:
-                out.append( chr( ( 0x20 | ( number & 0x1F ) ) + 63 ) )
-                number >>= 5
-            out.append( chr( number + 63 ) )
-    return "".join( out )
 
 
 def access( keys: dict[ str , str ] | None = None , urls: dict[ str , str ] | None = None ) -> roads_access.Access:
@@ -235,6 +219,19 @@ class Valhalla( NoNetwork ):
         with mock.patch.object( valhalla , "request_json" , return_value=answer ):
             found = valhalla.fetch( POINTS , Ask() , "" , "https://valhalla.example" , 5.0 )
         self.assertEqual( found[ 0 ].roads , [ "Broad Street" , "Broad Street" , "" ] )
+
+    def test_valhalla_times_the_roads_under_a_line( self ) -> None:
+        line = [ ( 39.96 , -83.0 ) , ( 39.97 , -83.0 ) , ( 39.98 , -83.0 ) , ( 39.98 , -82.98 ) ]
+        legs = [
+            { "shape": encode( line[ :3 ] , 6 ) , "maneuvers": [ { "street_names": [ "High Street" ] , "time": 60 , "begin_shape_index": 0 , "end_shape_index": 2 } , { "time": 0 , "begin_shape_index": 2 , "end_shape_index": 2 } ] } ,
+            { "shape": encode( line[ 2: ] , 6 ) , "maneuvers": [ { "time": 30 , "begin_shape_index": 0 , "end_shape_index": 1 } ] } ,
+        ]
+        with mock.patch.object( valhalla , "request_json" , return_value={ "trip": { "legs": legs , "summary": { "length": 3.9 , "time": 90 } } } ):
+            [ found ] = valhalla.trace( line , Ask() , "" , "https://valhalla.example" , 5.0 )
+        self.assertEqual( ( found.coords , found.times , found.seconds , found.meters ) , ( line , [ 0.0 , 30.0 , 60.0 , 90.0 ] , 90.0 , 3900.0 ) )
+        self.assertEqual( found.roads , [ "High Street" , "High Street" , "" ] )
+        with mock.patch.object( valhalla , "request_json" , return_value={} ) , self.assertRaises( ProviderError ):
+            valhalla.trace( line , Ask() , "" , "https://valhalla.example" , 5.0 )
 
 
 class Google( NoNetwork ):

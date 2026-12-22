@@ -22,6 +22,7 @@ from app.models import places
 from app.roads import access as roads
 from app.roads.access import DEFAULT_ENGINE
 from app.roads.providers import ENGINES
+from app.roads.providers import polyline
 from app.roads.providers.base import Ask , Candidate , ProviderError
 from app.routes.helpers import Refused
 from app.routes.sun import FIRST_YEAR , LAST_YEAR
@@ -30,10 +31,33 @@ ROUTES_MOST = 3
 STOPS_MOST = 10
 # Two ends closer than this are the same place.
 SAME_SPOT_METERS = 20.0
+# A drawn line of 5,000 points takes at most this many characters.
+LINE_CHARACTERS_MOST = 60_000
+# The roads found under a drawn line are used when they are as long as it is,
+# give or take this share. Otherwise some of it was not found.
+LINE_LENGTH_SHARE = 0.05
 LEVELS: dict[ int , Literal[ "none" , "some" , "strong" ] ] = { glare.NONE: "none" , glare.SOME: "some" , glare.STRONG: "strong" }
 
 EngineChoice = Annotated[ str , Meta( max_length=20 , description="From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key." ) ]
 ClockTime = Annotated[ str , Meta( pattern=r"^(([01]\d|2[0-3]):[0-5]\d)?$" , description="HH:MM, 24-hour, on the clock where the drive starts." , extra={ "error": "the time must be HH:MM" } ) ]
+
+
+DrawnLine = Annotated[ str , Meta( max_length=LINE_CHARACTERS_MOST , description="The roads to follow from the start to the end, as an encoded polyline with 5 decimals, such as POST /api/glare/import (glare_import over MCP) answers. Empty lets the route service choose them." ) ]
+
+
+def line_of( encoded: str , start: tuple[ float , float ] , end: tuple[ float , float ] ) -> list[ tuple[ float , float ] ]:
+    """The points of a DrawnLine. Refused unless it goes from start to end."""
+    if not encoded:
+        return []
+    try:
+        line = polyline.decode( encoded )
+    except ( IndexError , ValueError ):
+        raise Refused( 400 , "the line is not an encoded polyline" ) from None
+    if not 2 <= len( line ) <= google_maps.LINE_POINTS_MOST or any( abs( lat ) > 90 or abs( lon ) > 180 for lat , lon in line ):
+        raise Refused( 400 , "the line is not an encoded polyline" )
+    if any( glare.meters( a , b ) > 2 * google_maps.LINE_END_METERS for a , b in ( ( line[ 0 ] , start ) , ( line[ -1 ] , end ) ) ):
+        raise Refused( 400 , "the line does not go from the start to the end" )
+    return line
 
 
 def minutes_of( clock: str ) -> int:
@@ -115,6 +139,7 @@ class ImportedDrive( Reply ):
     start: FoundAddress
     stops: list[ FoundAddress ]
     end: FoundAddress
+    line: Annotated[ str , Meta( description="The roads as a My Map draws them, as an encoded polyline with 5 decimals. Empty when the link does not have them." ) ]
 
 
 class ImportDriveReply( Reply ):
@@ -126,8 +151,8 @@ class ImportDriveReply( Reply ):
     tag="Glare" , errors=( 409 , ) ,
     description="The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. "
     "A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. "
-    "The roads are planned again by the route service, so they can differ from Google's." ,
-    mcp_note="Pass the places to glare_check." ,
+    "A My Map also has the roads it draws. With directions they are planned again by the route service, so they can differ from Google's." ,
+    mcp_note="Pass the places, and line if there is one, to glare_check." ,
     mcp="glare_import" , read_only=True ,
 )
 def import_drive( request: Request , body: ImportDrive ) -> ImportDriveReply:
@@ -149,7 +174,7 @@ def import_drive( request: Request , body: ImportDrive ) -> ImportDriveReply:
     if not usable:
         raise Refused( 400 , f"that route has more than {STOPS_MOST} stops" )
     return ImportDriveReply( drives=[
-        ImportedDrive( name=each.name , start=spot( each.places[ 0 ] ) , stops=[ spot( stop ) for stop in each.places[ 1:-1 ] ] , end=spot( each.places[ -1 ] ) ) for each in usable
+        ImportedDrive( name=each.name , start=spot( each.places[ 0 ] ) , stops=[ spot( stop ) for stop in each.places[ 1:-1 ] ] , end=spot( each.places[ -1 ] ) , line=polyline.encode( each.line ) ) for each in usable
     ] )
 
 
@@ -157,6 +182,7 @@ class CheckGlare( RequestType ):
     start: Spot
     end: Spot
     stops: Annotated[ list[ Spot ] , Meta( max_length=STOPS_MOST , description="Places to drive through on the way, in order. With any, there is usually one route. No time is spent at them." ) ] = []
+    line: DrawnLine = ""
     date: Annotated[ str , Meta( max_length=10 , description="The day you leave, as YYYY-MM-DD. Left out, today where the drive starts." ) ] = ""
     leave: Annotated[ ClockTime , Meta( description="When you leave, as HH:MM where the drive starts. Left out, now." ) ] = ""
     engine: EngineChoice = DEFAULT_ENGINE
@@ -315,6 +341,21 @@ def _candidates( request: Request , body: CheckGlare , leaving: datetime ) -> li
         raise Refused( 409 , f"{engine.name} did not plan this drive: {error}" ) from None
 
 
+def _followed( request: Request , body: CheckGlare , line: list[ tuple[ float , float ] ] , leaving: datetime ) -> tuple[ str , Candidate ]:
+    """The roads of a drawn line, and the engine that timed them. When they
+    cannot be told from it, the line itself, at the speed of the planned drive."""
+    length = sum( glare.meters( a , b ) for a , b in zip( line , line[ 1: ] ) )
+    try:
+        found = roads.follow( roads.access_for( request ) , line )
+        if abs( found.meters - length ) <= length * LINE_LENGTH_SHARE:
+            return "valhalla" , found
+        print( "[glare] valhalla found only some of the roads of a drawn line" , flush=True )
+    except ProviderError as error:
+        print( f"[glare] valhalla did not follow a drawn line: {re.sub( r'[-+]?[0-9]+[.][0-9]+' , '#' , str( error ) )[ :200 ]}" , flush=True )
+    planned = _candidates( request , body , leaving )[ 0 ]
+    return body.engine , Candidate( coords=line , seconds=planned.seconds * length / max( planned.meters , 1.0 ) , meters=length )
+
+
 def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zone: ZoneInfo , with_line: bool ) -> GlareRoute:
     pieces = glare.cut( found.coords , found.times , found.seconds )
     suns = glare.seen( pieces , leaving )
@@ -397,7 +438,7 @@ def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zo
     tag="Glare" , errors=( 409 , ) ,
     description="Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the "
     "day to avoid leaving, and which weeks of the year are worst, for the drive and for each leg. It changes nothing. Hills, buildings, trees and "
-    "clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service." ,
+    "clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service, and a line to Valhalla, which names and times its roads." ,
     mcp="glare_check" , read_only=True ,
 )
 def check_glare( request: Request , body: CheckGlare ) -> CheckGlareReply:
@@ -406,6 +447,7 @@ def check_glare( request: Request , body: CheckGlare ) -> CheckGlareReply:
     # A round trip is a drive once it has a stop somewhere else.
     if all( glare.meters( ( body.start.lat , body.start.lon ) , ( each.lat , each.lon ) ) < SAME_SPOT_METERS for each in ( *body.stops , body.end ) ):
         raise Refused( 400 , "the start and the end are the same place" )
+    line = line_of( body.line , ( body.start.lat , body.start.lon ) , ( body.end.lat , body.end.lon ) )
     name = _zone( body )
     zone = ZoneInfo( name )
     now = datetime.now( zone )
@@ -419,12 +461,16 @@ def check_glare( request: Request , body: CheckGlare ) -> CheckGlareReply:
     leaving = glare.leaving_at( day , minutes , zone )
     with ThreadPoolExecutor( max_workers=1 ) as pool:
         clouds = pool.submit( _clouds , body , day , zone )
-        found = _candidates( request , body , leaving )[ :ROUTES_MOST ]
+        if line:
+            engine , followed = _followed( request , body , line , leaving )
+            found = [ followed ]
+        else:
+            engine , found = body.engine , _candidates( request , body , leaving )[ :ROUTES_MOST ]
     return CheckGlareReply(
         leaves=leaving.astimezone( zone ).isoformat( timespec="seconds" ) ,
         timezone=name ,
-        engine=body.engine ,
-        engine_name=ENGINES[ body.engine ].name ,
+        engine=engine ,
+        engine_name=ENGINES[ engine ].name ,
         clouds=clouds.result() ,
         routes=[ _route( each , leaving , day , minutes , zone , body.with_line ) for each in found ] ,
     )

@@ -4687,6 +4687,7 @@ The drives you saved, by name, a page at a time.
 | `drives[].engine` | string | yes |  |  |
 | `drives[].id` | string | yes |  |  |
 | `drives[].leave` | string | yes |  | The usual time to leave, as HH:MM where the drive starts. |
+| `drives[].line` | string | yes |  | The roads it follows, as an encoded polyline with 5 decimals. Empty when the route service chooses them. |
 | `drives[].name` | string | yes |  |  |
 | `drives[].start` | object | yes |  |  |
 | `drives[].start.lat` | number | yes |  |  |
@@ -4722,6 +4723,7 @@ Adds a drive to your list, up to 50.
 | `end.name` | string | yes | 1 to 200 characters |  |
 | `engine` | string | no | at most 20 characters; default `osrm` | From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key. |
 | `leave` | string | yes | at least 5 characters | HH:MM, 24-hour, on the clock where the drive starts. |
+| `line` | string | no | at most 60000 characters | The roads to follow from the start to the end, as an encoded polyline with 5 decimals, such as POST /api/glare/import (glare_import over MCP) answers. Empty lets the route service choose them. |
 | `name` | string | yes | 1 to 80 characters |  |
 | `start` | object | yes |  |  |
 | `start.lat` | number | yes | -90 to 90 |  |
@@ -4744,6 +4746,7 @@ Adds a drive to your list, up to 50.
 | `engine` | string | yes |  |  |
 | `id` | string | yes |  |  |
 | `leave` | string | yes |  | The usual time to leave, as HH:MM where the drive starts. |
+| `line` | string | yes |  | The roads it follows, as an encoded polyline with 5 decimals. Empty when the route service chooses them. |
 | `name` | string | yes |  |  |
 | `start` | object | yes |  |  |
 | `start.lat` | number | yes |  |  |
@@ -4821,6 +4824,7 @@ Changes what you call it.
 | `engine` | string | yes |  |  |
 | `id` | string | yes |  |  |
 | `leave` | string | yes |  | The usual time to leave, as HH:MM where the drive starts. |
+| `line` | string | yes |  | The roads it follows, as an encoded polyline with 5 decimals. Empty when the route service chooses them. |
 | `name` | string | yes |  |  |
 | `start` | object | yes |  |  |
 | `start.lat` | number | yes |  |  |
@@ -4867,6 +4871,7 @@ Puts back a drive you deleted in the last ten minutes.
 | `engine` | string | yes |  |  |
 | `id` | string | yes |  |  |
 | `leave` | string | yes |  | The usual time to leave, as HH:MM where the drive starts. |
+| `line` | string | yes |  | The roads it follows, as an encoded polyline with 5 decimals. Empty when the route service chooses them. |
 | `name` | string | yes |  |  |
 | `start` | object | yes |  |  |
 | `start.lat` | number | yes |  |  |
@@ -4890,7 +4895,7 @@ Puts back a drive you deleted in the last ten minutes.
 
 Check a drive for sun glare
 
-Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst, for the drive and for each leg. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.
+Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst, for the drive and for each leg. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service, and a line to Valhalla, which names and times its roads.
 
 |  |  |
 |---|---|
@@ -4909,6 +4914,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `end.lon` | number | yes | -180 to 180 |  |
 | `engine` | string | no | at most 20 characters; default `osrm` | From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key. |
 | `leave` | string | no |  | When you leave, as HH:MM where the drive starts. Left out, now. |
+| `line` | string | no | at most 60000 characters | The roads to follow from the start to the end, as an encoded polyline with 5 decimals, such as POST /api/glare/import (glare_import over MCP) answers. Empty lets the route service choose them. |
 | `start` | object | yes |  |  |
 | `start.lat` | number | yes | -90 to 90 |  |
 | `start.lon` | number | yes | -180 to 180 |  |
@@ -5009,7 +5015,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 
 Read a drive from a Google Maps link
 
-The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. The roads are planned again by the route service, so they can differ from Google's.
+The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. A My Map also has the roads it draws. With directions they are planned again by the route service, so they can differ from Google's.
 
 |  |  |
 |---|---|
@@ -5033,6 +5039,7 @@ The start, stops and end of the directions in a Google Maps or My Maps link. It 
 | `drives[].end.lat` | number | yes |  |  |
 | `drives[].end.lon` | number | yes |  |  |
 | `drives[].end.name` | string | yes |  |  |
+| `drives[].line` | string | yes |  | The roads as a My Map draws them, as an encoded polyline with 5 decimals. Empty when the link does not have them. |
 | `drives[].name` | string | yes |  | What the map calls it. Empty for directions. |
 | `drives[].start` | object | yes |  |  |
 | `drives[].start.lat` | number | yes |  |  |

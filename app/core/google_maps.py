@@ -9,10 +9,11 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass , field , replace
 from urllib.parse import parse_qs , unquote_plus , urlsplit
 
 from app.core import outbound
+from app.core.glare import meters
 
 SHORT_HOSTS = ( "maps.app.goo.gl" , "goo.gl" )
 MAP_HOST = "www.google.com"
@@ -21,6 +22,10 @@ MAP_ID = re.compile( r"[A-Za-z0-9_-]{10,100}" )
 SPOT = re.compile( r"\s*([-+]?\d{1,2}(?:\.\d+)?)\s*,\s*([-+]?\d{1,3}(?:\.\d+)?)\s*" )
 NAME_MOST = 200
 DRIVES_MOST = 20
+# A longer line is thinned to this many points.
+LINE_POINTS_MOST = 5000
+# A line that ends farther than this from the ends of the drive is not its road.
+LINE_END_METERS = 1000.0
 
 KML = "{http://www.opengis.net/kml/2.2}"
 
@@ -40,8 +45,12 @@ class Place:
 
 @dataclass( frozen=True )
 class Drive:
+    """line is the road as the map draws it, (lat, lon) in the order driven.
+    Empty when the link does not have it."""
+
     name: str
     places: list[ Place ]
+    line: list[ tuple[ float , float ] ] = field( default_factory=list )
 
 
 def drives( link: str ) -> list[ Drive ]:
@@ -228,8 +237,9 @@ def _my_map( map_id: str ) -> list[ Drive ]:
         if len( places ) < 2:
             continue
         # A layer of directions is a line with its places after it, in order.
-        directions = any( mark.find( f"{KML}LineString" ) is not None for mark in marks )
-        ( routes if directions else layers ).append( Drive( name=_text( folder , "name" ) or title , places=places ) )
+        lines = [ line for mark in marks if ( line := mark.findtext( f"{KML}LineString/{KML}coordinates" ) ) is not None ]
+        drawn = _line( lines[ 0 ] , places ) if len( lines ) == 1 else []
+        ( routes if lines else layers ).append( Drive( name=_text( folder , "name" ) or title , places=places , line=drawn ) )
     # Without directions, the places of a layer in the order it lists them.
     found = ( routes or layers )[ :DRIVES_MOST ]
     if not found:
@@ -241,14 +251,41 @@ def _text( node: ElementTree.Element | None , tag: str ) -> str:
     return " ".join( ( node.findtext( f"{KML}{tag}" ) or "" ).split() )[ :NAME_MOST ] if node is not None else ""
 
 
-def _mark( mark: ElementTree.Element ) -> Place | None:
-    spot = ( mark.findtext( f"{KML}Point/{KML}coordinates" ) or "" ).strip().split( "," )
+def _line( words: str , places: list[ Place ] ) -> list[ Spot ]:
+    """The points of a line, or none unless it goes from the first place to
+    the last."""
+    line: list[ Spot ] = []
+    for each in words.split():
+        spot = _coordinates( each )
+        if spot is None:
+            return []
+        if not line or line[ -1 ] != spot:
+            line.append( spot )
+    if len( line ) < 2:
+        return []
+    for point , place in ( ( line[ 0 ] , places[ 0 ] ) , ( line[ -1 ] , places[ -1 ] ) ):
+        if place.lat is None or place.lon is None or meters( point , ( place.lat , place.lon ) ) > LINE_END_METERS:
+            return []
+    if len( line ) > LINE_POINTS_MOST:
+        line = [ line[ index * ( len( line ) - 1 ) // ( LINE_POINTS_MOST - 1 ) ] for index in range( LINE_POINTS_MOST ) ]
+    return line
+
+
+def _coordinates( words: str ) -> Spot | None:
+    """KML has the longitude first, and may have a height after the latitude."""
+    parts = words.strip().split( "," )
     try:
-        lon , lat = float( spot[ 0 ] ) , float( spot[ 1 ] )
+        lon , lat = float( parts[ 0 ] ) , float( parts[ 1 ] )
     except ( IndexError , ValueError ):
         return None
-    if not _on_earth( lat , lon ):
+    return ( lat , lon ) if _on_earth( lat , lon ) else None
+
+
+def _mark( mark: ElementTree.Element ) -> Place | None:
+    spot = _coordinates( mark.findtext( f"{KML}Point/{KML}coordinates" ) or "" )
+    if spot is None:
         return None
+    lat , lon = spot
     name = _text( mark , "name" )
     return Place( name=name , lat=lat , lon=lon ) if name else _nameless( lat , lon )
 
@@ -266,4 +303,4 @@ def placed( drive: Drive , find: Callable[ [ str , Spot | None ] , Spot | None ]
             place = Place( name=place.name , lat=spot[ 0 ] , lon=spot[ 1 ] )
             known = known or spot
         places.append( place )
-    return Drive( name=drive.name , places=places )
+    return replace( drive , places=places )

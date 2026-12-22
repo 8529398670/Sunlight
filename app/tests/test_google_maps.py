@@ -8,6 +8,7 @@ from unittest import mock
 
 from app.core import geocode , google_maps , outbound
 from app.core.google_maps import LinkError
+from app.roads.providers import polyline
 from app.tests.route_support import RoutesTestCase
 
 LONG = (
@@ -46,6 +47,7 @@ class GoogleMaps( RoutesTestCase ):
             "start": { "name": "1 Main St, Columbus, OH 43085" , "lat": 40.0 , "lon": -83.0 } ,
             "stops": [ { "name": "40.10000 -83.10000" , "lat": 40.1 , "lon": -83.1 } ] ,
             "end": { "name": "Oak Hall, Dayton, OH" , "lat": 40.2 , "lon": -83.4 } ,
+            "line": "" ,
         } ] )
 
     def test_a_short_link_is_followed_once( self ) -> None:
@@ -78,6 +80,23 @@ class GoogleMaps( RoutesTestCase ):
         self.assertEqual( status , 200 , reply )
         self.assertEqual( [ ( each[ "name" ] , each[ "start" ][ "name" ] , len( each[ "stops" ] ) , each[ "end" ][ "name" ] ) for each in reply[ "drives" ] ] , [ ( "Out" , "A" , 1 , "C" ) , ( "Home" , "C" , 0 , "A" ) ] )
         fetch.assert_called_once_with( "www.google.com" , "/maps/d/kml?mid=1abcDEF_ghi-jklmnop&forcekml=1" )
+
+    def test_a_my_map_keeps_the_roads_it_draws( self ) -> None:
+        def drawn( *spots: str ) -> str:
+            return "<Placemark><LineString><coordinates>" + " ".join( spots ) + "</coordinates></LineString></Placemark>"
+
+        def line( extra: str ) -> str:
+            self.fetches( KML.format( folder( "Out" , points( "A" , "B" ) , extra ) ) )
+            return self.ask( MAP )[ 1 ][ "drives" ][ 0 ][ "line" ]
+
+        road = drawn( "-83,40,0" , "-83.05,40.01,0" , "-83.05,40.01,0" , "-83.1,40,0" )
+        self.assertEqual( polyline.decode( line( road ) ) , [ ( 40.0 , -83.0 ) , ( 40.01 , -83.05 ) , ( 40.0 , -83.1 ) ] )
+        for other in ( drawn( "-83.1,40" , "-83,40" ) , drawn( "-83,40" , "-83.2,40" ) , drawn( "-83,40" , "x,y" , "-83.1,40" ) , drawn( "-83,40" ) , drawn() , road + road ):
+            with self.subTest( other ):
+                self.assertEqual( line( other ) , "" )
+        with mock.patch.object( google_maps , "LINE_POINTS_MOST" , 3 ):
+            found = polyline.decode( line( drawn( *( f"{-83 - step / 100},40" for step in range( 11 ) ) ) ) )
+        self.assertEqual( found , [ ( 40.0 , -83.0 ) , ( 40.0 , -83.05 ) , ( 40.0 , -83.1 ) ] )
 
     def test_a_my_map_without_directions( self ) -> None:
         self.fetches( KML.format( folder( "Pins" , points( "P" , "Q" ) ) ) )

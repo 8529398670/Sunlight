@@ -8,13 +8,16 @@ import io
 import json
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 from urllib.parse import parse_qs , urlsplit
 
 from app.core import geocode , outbound
 from app.core.db import BUCKET_DRIVES
+from app.core.glare import meters
 from app.core.static_files import StaticServer
 from app.models import addresses , drives , users
+from app.roads.providers import polyline
 from app.roads.providers.base import Candidate , ProviderError
 from app.tests.route_support import RoutesTestCase
 
@@ -94,6 +97,44 @@ class Check( RoutesTestCase ):
         self.assertTrue( all( each[ "leave_from" ] > "16:00" for each in west[ "year" ] ) )
         self.assertTrue( all( each[ "leave_to" ] < "10:00" for each in east[ "year" ] ) )
         self.assertEqual( [ len( levels ) for levels in west[ "year_levels" ] ] , [ 144 ] * len( route[ "year" ] ) )
+
+    def test_a_drawn_line_is_followed( self ) -> None:
+        road = [ ( 40.0 + ( 0.05 if 0 < step < 20 else 0.0 ) , -83.0 - 0.02 * step ) for step in range( 21 ) ]
+        length = sum( meters( a , b ) for a , b in zip( road , road[ 1: ] ) )
+        matched = Candidate( coords=road , seconds=2000.0 , meters=length )
+
+        def fetch( engine: Any , points: list , *rest: object ) -> list[ Candidate ]:
+            return [ matched ] if engine.id == "valhalla-trace" else west( engine , points , *rest )
+
+        self.fetch.side_effect = fetch
+        line = polyline.encode( road )
+        status , reply = self.check( line=line )
+        self.assertEqual( status , 200 , reply )
+        self.assertEqual( ( reply[ "engine" ] , [ each[ "seconds" ] for each in reply[ "routes" ] ] ) , ( "valhalla" , [ 2000 ] ) )
+        self.assertEqual( self.fetch.call_count , 1 )
+        # Half the line found, or none of it: the line all the same, at the planned speed.
+        for answer in ( Candidate( coords=road[ :10 ] , seconds=900.0 , meters=length / 2 ) , ProviderError( "down" ) ):
+            def failing( engine: Any , points: list , *rest: object , answer: Any = answer ) -> list[ Candidate ]:
+                if engine.id != "valhalla-trace":
+                    return west( engine , points , *rest )
+                if isinstance( answer , Exception ):
+                    raise answer
+                return [ answer ]
+
+            self.fetch.side_effect = failing
+            with self.subTest( answer=answer ) , contextlib.redirect_stdout( io.StringIO() ):
+                status , reply = self.check( line=line )
+                self.assertEqual( status , 200 , reply )
+                self.assertEqual( reply[ "engine" ] , "osrm" )
+                [ route ] = reply[ "routes" ]
+                self.assertAlmostEqual( route[ "meters" ] , length , delta=20 )
+                self.assertAlmostEqual( route[ "seconds" ] , 1800 * length / 34000 , delta=2 )
+
+    def test_lines_that_are_refused( self ) -> None:
+        for line in ( "_" , "hello there" , polyline.encode( [ ( 40.0 , -83.0 ) ] ) , polyline.encode( [ ( 40.0 , -83.4 ) , ( 40.0 , -83.0 ) ] ) , polyline.encode( [ ( 95.0 , -83.0 ) , ( 40.0 , -83.4 ) ] ) ):
+            with self.subTest( line ):
+                self.assertEqual( self.check( line=line )[ 0 ] , 400 )
+        self.fetch.assert_not_called()
 
     def test_stops_are_driven_through_in_order( self ) -> None:
         stops = [ { "lat": 40.1 , "lon": -83.1 } , { "lat": 40.2 , "lon": -83.2 } ]
@@ -349,6 +390,17 @@ class Saved( RoutesTestCase ):
         stops = [ { "name": name , "lat": lat , "lon": 5.0 } for name , lat in ( ( "Gym" , 2.0 ) , ( "Bakery" , 1.0 ) ) ]
         self.assertEqual( self.call( "POST" , "/api/drives" , key=self.user_key , body={ **DRIVE , "stops": stops } )[ 0 ] , 201 )
         self.assertEqual( self.call( "GET" , "/api/drives" , key=self.user_key )[ 1 ][ "drives" ][ 0 ][ "stops" ] , stops )
+
+    def test_the_drawn_line_is_kept( self ) -> None:
+        line = polyline.encode( [ ( DRIVE[ side ][ "lat" ] , DRIVE[ side ][ "lon" ] ) for side in ( "start" , "end" ) ] )
+        self.assertEqual( self.call( "POST" , "/api/drives" , key=self.user_key , body={ **DRIVE , "line": line } )[ 0 ] , 201 )
+        [ ( key , record ) ] = self.store.all( BUCKET_DRIVES )
+        self.assertEqual( self.call( "GET" , "/api/drives" , key=self.user_key )[ 1 ][ "drives" ][ 0 ][ "line" ] , line )
+        # One saved before lines were kept.
+        del record[ "line" ]
+        self.store.put( BUCKET_DRIVES , key , record )
+        self.assertEqual( self.call( "GET" , "/api/drives" , key=self.user_key )[ 1 ][ "drives" ][ 0 ][ "line" ] , "" )
+        self.assertEqual( self.call( "POST" , "/api/drives" , key=self.user_key , body={ **DRIVE , "line": "_" } )[ 0 ] , 400 )
 
     def test_a_drive_saved_before_stops_has_none( self ) -> None:
         self.call( "POST" , "/api/drives" , key=self.user_key , body=DRIVE )

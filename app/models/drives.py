@@ -1,6 +1,7 @@
 """The drives a person saved for the Glare screen: where from and to, the
 stops on the way, the usual time to leave, and which route service plans it. The route itself is
-not kept: it is asked for again when the drive is opened.
+not kept: it is asked for again when the drive is opened. Only a line drawn
+elsewhere, for the drive to follow, is.
 
 Deleting is soft, with the usual undo window; the purge job drops the rest.
 """
@@ -51,6 +52,8 @@ class Drive:
     deleted_by: int | None = None
     # Driven through in this order.
     stops: list[ Spot ] = field( default_factory=list )
+    # The roads to follow, as an encoded polyline. Empty when they are planned.
+    line: str = ""
 
     def to_record( self ) -> Record:
         return {
@@ -60,6 +63,7 @@ class Drive:
             "start": asdict( self.start ) ,
             "end": asdict( self.end ) ,
             "stops": [ asdict( stop ) for stop in self.stops ] ,
+            "line": self.line ,
             "leave_minutes": self.leave_minutes ,
             "engine": self.engine ,
             "created_at": to_iso( self.created_at ) ,
@@ -82,6 +86,7 @@ class Drive:
             deleted_by=record.get( "deleted_by" ) ,
             # Drives saved before stops existed have none.
             stops=[ Spot( **stop ) for stop in record.get( "stops" , [] ) ] ,
+            line=record.get( "line" , "" ) ,
         )
 
 
@@ -117,7 +122,7 @@ def get_drive( store: Store , user_id: int , drive_id: str ) -> Drive | None:
     return Drive.from_record( record )
 
 
-def save_drive( store: Store , user_id: int , name: str , start: Spot , end: Spot , leave_minutes: int , engine: str , stops: list[ Spot ] | None = None ) -> Drive:
+def save_drive( store: Store , user_id: int , name: str , start: Spot , end: Spot , leave_minutes: int , engine: str , stops: list[ Spot ] | None = None , line: str = "" ) -> Drive:
     drive = Drive(
         id=encryption.url_token( 12 ) ,
         user_id=user_id ,
@@ -128,6 +133,7 @@ def save_drive( store: Store , user_id: int , name: str , start: Spot , end: Spo
         engine=engine ,
         created_at=utc_now() ,
         stops=[ _clean_spot( stop ) for stop in stops or [] ] ,
+        line=line ,
     )
     with store.transaction() as transaction:
         if len( _live( [ record for _ , record in transaction.all( BUCKET_DRIVES ) ] , user_id ) ) >= DRIVES_MOST:

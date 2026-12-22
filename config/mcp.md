@@ -1074,7 +1074,7 @@ Runs drives_delete once per item: items holds each call's arguments, shared the 
 
 ## drives_list
 
-The drives you saved, by name, a page at a time. Pass a drive's start, end, stops, leave and engine to glare_check; its places take lat and lon only.
+The drives you saved, by name, a page at a time. Pass a drive's start, end, stops, line, leave and engine to glare_check; its places take lat and lon only.
 
 |  |  |
 |---|---|
@@ -1160,6 +1160,7 @@ Adds a drive to your list, up to 50.
 | `end.name` | string | yes | 1 to 200 characters |  |
 | `engine` | string | no | at most 20 characters; default `osrm` | From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key. |
 | `leave` | string | yes | at least 5 characters | HH:MM, 24-hour, on the clock where the drive starts. |
+| `line` | string | no | at most 60000 characters | The roads to follow from the start to the end, as an encoded polyline with 5 decimals, such as POST /api/glare/import (glare_import over MCP) answers. Empty lets the route service choose them. |
 | `name` | string | yes | 1 to 80 characters |  |
 | `start` | object | yes |  |  |
 | `start.lat` | number | yes | -90 to 90 |  |
@@ -1344,7 +1345,7 @@ Reserve room for a file and get where to send it. The bytes do not go through MC
 
 ## glare_check
 
-Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst, for the drive and for each leg. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service.
+Plans the drive and says when the sun will be in the driver's eyes on each way there and on each leg of it, which times of the day to avoid leaving, and which weeks of the year are worst, for the drive and for each leg. It changes nothing. Hills, buildings, trees and clouds are not counted (the cloud forecast is answered beside it), nor is traffic, except by Google for a drive still to come. The two ends and any stops are sent to the route service, and a line to Valhalla, which names and times its roads.
 
 |  |  |
 |---|---|
@@ -1362,6 +1363,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `end.lon` | number | yes | -180 to 180 |  |
 | `engine` | string | no | at most 20 characters; default `osrm` | From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key. |
 | `leave` | string | no |  | When you leave, as HH:MM where the drive starts. Left out, now. |
+| `line` | string | no | at most 60000 characters | The roads to follow from the start to the end, as an encoded polyline with 5 decimals, such as POST /api/glare/import (glare_import over MCP) answers. Empty lets the route service choose them. |
 | `start` | object | yes |  |  |
 | `start.lat` | number | yes | -90 to 90 |  |
 | `start.lon` | number | yes | -180 to 180 |  |
@@ -1373,7 +1375,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 
 ## glare_import
 
-The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. The roads are planned again by the route service, so they can differ from Google's. Pass the places to glare_check.
+The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. A My Map also has the roads it draws. With directions they are planned again by the route service, so they can differ from Google's. Pass the places, and line if there is one, to glare_check.
 
 |  |  |
 |---|---|

@@ -30,6 +30,23 @@ def decode( encoded: str , precision: int = 5 ) -> list[ tuple[ float , float ] 
     return coords
 
 
+def encode( coords: list[ tuple[ float , float ] ] , precision: int = 5 ) -> str:
+    """The reverse of decode."""
+    factor = 10 ** precision
+    out: list[ str ] = []
+    last = [ 0 , 0 ]
+    for point in coords:
+        for index , value in enumerate( round( each * factor ) for each in point ):
+            delta = value - last[ index ]
+            last[ index ] = value
+            number = ~( delta << 1 ) if delta < 0 else delta << 1
+            while number >= 0x20:
+                out.append( chr( ( 0x20 | ( number & 0x1F ) ) + 63 ) )
+                number >>= 5
+            out.append( chr( number + 63 ) )
+    return "".join( out )
+
+
 _FLEX_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 _FLEX_VALUE = { char: index for index , char in enumerate( _FLEX_ALPHABET ) }
 
