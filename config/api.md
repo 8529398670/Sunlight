@@ -5015,7 +5015,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 
 Read a drive from a Google Maps link
 
-The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. A My Map also has the roads it draws. With directions they are planned again by the route service, so they can differ from Google's.
+The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. A My Map also has the roads it draws. The roads of directions are not in their link, so with a Google key their places are sent to Google, which answers its route for now: the one picked in the link when it still offers it.
 
 |  |  |
 |---|---|
@@ -5039,7 +5039,9 @@ The start, stops and end of the directions in a Google Maps or My Maps link. It 
 | `drives[].end.lat` | number | yes |  |  |
 | `drives[].end.lon` | number | yes |  |  |
 | `drives[].end.name` | string | yes |  |  |
-| `drives[].line` | string | yes |  | The roads as a My Map draws them, as an encoded polyline with 5 decimals. Empty when the link does not have them. |
+| `drives[].engine` | string | yes |  | The route service that planned line, to plan the way back with. Empty when none did. |
+| `drives[].line` | string | yes |  | The roads as a My Map draws them, or as Google plans the directions now, as an encoded polyline with 5 decimals. Empty when there are none. |
+| `drives[].line_problem` | string | yes |  | Why directions came without Google's roads. Empty when they have them, and for a My Map. |
 | `drives[].name` | string | yes |  | What the map calls it. Empty for directions. |
 | `drives[].start` | object | yes |  |  |
 | `drives[].start.lat` | number | yes |  |  |

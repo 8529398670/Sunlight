@@ -52,6 +52,8 @@ const Glare = {
   // Under this many seconds of glare, a time of leaving is clear
   // (WINDOW_SECONDS in app/core/glare.py).
   clearSeconds: 30,
+  // The minutes a clear time to leave keeps from any glare.
+  clearSpare: 10,
   worstKey: "glare-worst-open",
   // The animation frame that will draw the preview, or 0.
   previewing: 0,
@@ -514,8 +516,11 @@ const Glare = {
       const take = ( drive ) => {
         input.value = "";
         Dom.clear( results );
+        // The way back is planned by the same service as the way there.
+        if ( drive.engine ) this.setEngine( drive.engine );
         this.fill( drive );
         this.folds = true;
+        if ( drive.line_problem ) Dom.toast( I18n.get( "glare.link_replanned" ).replace( "{problem}" , () => drive.line_problem ) , "error" );
         return this.check();
       };
       if ( drives.length === 1 ) {
@@ -859,25 +864,37 @@ const Glare = {
     return { from: Math.max( 0 , Math.floor( ends[ 0 ] / 60 ) - 1 ) , to: Math.min( 24 , Math.ceil( ends[ 1 ] / 60 ) + 1 ) };
   },
 
-  // The clear times of a day in words. A break under a quarter of an hour is
-  // too short to aim for.
-  clearTimes( rows ) {
-    const { from , to } = this.hoursShown;
-    const shown = rows.filter( ( row ) => row.minutes >= from * 60 && row.minutes < to * 60 );
+  // The stretches of a day that are clear to leave in, as the minutes of their
+  // first and last time. Each keeps clearSpare from any glare, so that leaving
+  // a little early or late is clear too, and one under a quarter of an hour is
+  // too short to aim for. before and after say that it goes on to that end of
+  // the day.
+  clearRuns( rows ) {
     const runs = [];
-    shown.forEach( ( row , index ) => {
+    rows.forEach( ( row , index ) => {
       if ( !this.isClear( row ) ) return;
       const last = runs[ runs.length - 1 ];
       if ( last && last.last === index - 1 ) last.last = index;
       else runs.push( { first: index , last: index } );
     } );
-    const kept = runs.filter( ( run ) => run.last - run.first >= 2 );
-    if ( !kept.length ) return I18n.get( "glare.clear_never" );
-    if ( kept[ 0 ].last - kept[ 0 ].first === shown.length - 1 ) return I18n.get( "glare.clear_always" );
-    const time = ( index ) => ClockRules.minutesText( shown[ index ].minutes );
-    const words = kept.map( ( { first , last } ) => I18n.get( first === 0 ? "glare.clear_until" : last === shown.length - 1 ? "glare.clear_after" : "glare.window" )
-      .replace( "{from}" , time( first ) ).replace( "{to}" , time( last ) ) );
-    return I18n.get( "glare.clear_times" ).replace( "{times}" , words.join( ", " ) );
+    return runs.map( ( { first , last } ) => {
+      const before = first === 0;
+      const after = last === rows.length - 1;
+      return { before , after , from: rows[ first ].minutes + ( before ? 0 : this.clearSpare ) , to: rows[ last ].minutes - ( after ? 0 : this.clearSpare ) };
+    } ).filter( ( run ) => run.to - run.from >= 10 );
+  },
+
+  runText( { before , after , from , to } ) {
+    return I18n.get( before ? "glare.clear_before" : after ? "glare.clear_after" : "glare.window" )
+      .replace( "{from}" , ClockRules.minutesText( from ) ).replace( "{to}" , ClockRules.minutesText( to ) );
+  },
+
+  // The clear times of a day in words.
+  clearTimes( rows ) {
+    const runs = this.clearRuns( rows );
+    if ( !runs.length ) return I18n.get( "glare.clear_never" );
+    if ( runs[ 0 ].before && runs[ 0 ].after ) return I18n.get( "glare.clear_always" );
+    return I18n.get( "glare.clear_times" ).replace( "{times}" , runs.map( ( run ) => this.runText( run ) ).join( ", " ) );
   },
 
   // Strips of color over hoursShown, one for each row of levels of a whole
@@ -1000,21 +1017,26 @@ const Glare = {
     this.paintBetter( route );
   },
 
-  // Beside a time with glare, the nearest times before and after it that have
-  // none, or else the time with the least, as buttons that leave then.
+  // Beside a time with glare, the nearest clear stretches before and after it,
+  // or else the time with the least, as buttons that leave then: at the end of
+  // the stretch nearest to now.
   paintBetter( now ) {
     const holder = Dom.get( "glare-better" );
-    Dom.show( holder , this.cost( now ) > 0 );
-    if ( !this.cost( now ) ) return;
-    const none = this.dayRows.filter( ( row ) => this.cost( row ) === 0 );
-    const before = none.filter( ( row ) => row.minutes < now.leaves ).pop();
-    const after = none.find( ( row ) => row.minutes > now.leaves );
+    Dom.show( holder , !this.isClear( now ) );
+    if ( this.isClear( now ) ) return;
+    const runs = this.clearRuns( this.dayRows );
+    const before = runs.filter( ( run ) => run.to < now.leaves ).pop();
+    const after = runs.find( ( run ) => run.from > now.leaves );
     const least = this.dayRows.reduce( ( kept , row ) => ( this.cost( row ) < this.cost( kept ) ? row : kept ) );
-    const clear = [ before , after ].filter( Boolean );
-    const better = clear.length ? clear : this.cost( least ) < this.cost( now ) ? [ least ] : [];
-    Dom.swap( holder , Dom.el( "span" , { text: I18n.get( clear.length ? "glare.better_clear" : better.length ? "glare.better_least" : "glare.better_none" ) } ) , ...better.map( ( row ) => {
-      const button = Dom.el( "button" , { class: "btn btn-sm btn-outline-primary" , text: ClockRules.minutesText( row.minutes ) + ( clear.length ? "" : ": " + this.amounts( row ) ) , attrs: { type: "button" } } );
-      Dom.onPress( button , () => { this.setTime( row.minutes ); return this.check(); } );
+    const clear = [
+      ...( before ? [ { text: this.runText( before ) , minutes: before.to } ] : [] ),
+      ...( after ? [ { text: this.runText( after ) , minutes: after.from } ] : [] ),
+    ];
+    const better = clear.length ? clear
+      : this.cost( least ) < this.cost( now ) ? [ { text: ClockRules.minutesText( least.minutes ) + ": " + this.amounts( least ) , minutes: least.minutes } ] : [];
+    Dom.swap( holder , Dom.el( "span" , { text: I18n.get( clear.length ? "glare.better_clear" : better.length ? "glare.better_least" : "glare.better_none" ) } ) , ...better.map( ( { text , minutes } ) => {
+      const button = Dom.el( "button" , { class: "btn btn-sm btn-outline-primary" , text , attrs: { type: "button" } } );
+      Dom.onPress( button , () => { this.setTime( minutes ); return this.check(); } );
       return button;
     } ) );
   },

@@ -6,7 +6,8 @@ routes, so it is the weakest at staying off main roads. Alternatives on a
 two-point drive.
 
 Plain asks are TRAFFIC_UNAWARE. An ask with a departure time (Ask.depart) is
-TRAFFIC_AWARE for that time. Each route carries the time at every coordinate,
+TRAFFIC_AWARE for that time, and one for now (Ask.now) TRAFFIC_AWARE_OPTIMAL,
+the closest to what Google Maps shows. Each route carries the time at every coordinate,
 built from its steps when Google gave all of them (see _from_steps), and the
 road names its instructions mention."""
 from __future__ import annotations
@@ -106,9 +107,9 @@ def fetch( points: Points , ask: Ask | bool , key: str , url: str , timeout: flo
     body: dict = {
         "origin": _place( *points[ 0 ] ) ,
         "destination": _place( *points[ -1 ] ) ,
-        "intermediates": [ _place( lat , lon ) | { "via": True } for lat , lon in points[ 1:-1 ] ] ,
+        "intermediates": [ _place( lat , lon ) | ( {} if index in ask.halts else { "via": True } ) for index , ( lat , lon ) in enumerate( points[ 1:-1 ] , 1 ) ] ,
         "travelMode": "DRIVE" ,
-        "routingPreference": "TRAFFIC_AWARE" if ask.depart else "TRAFFIC_UNAWARE" ,
+        "routingPreference": "TRAFFIC_AWARE_OPTIMAL" if ask.now else "TRAFFIC_AWARE" if ask.depart else "TRAFFIC_UNAWARE" ,
         "computeAlternativeRoutes": len( points ) == 2 ,
     }
     if ask.depart:

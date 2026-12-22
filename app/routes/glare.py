@@ -23,7 +23,7 @@ from app.roads import access as roads
 from app.roads.access import DEFAULT_ENGINE
 from app.roads.providers import ENGINES
 from app.roads.providers import polyline
-from app.roads.providers.base import Ask , Candidate , ProviderError
+from app.roads.providers.base import AVOID , USE , Ask , Candidate , ProviderError
 from app.routes.helpers import Refused
 from app.routes.sun import FIRST_YEAR , LAST_YEAR
 
@@ -139,11 +139,34 @@ class ImportedDrive( Reply ):
     start: FoundAddress
     stops: list[ FoundAddress ]
     end: FoundAddress
-    line: Annotated[ str , Meta( description="The roads as a My Map draws them, as an encoded polyline with 5 decimals. Empty when the link does not have them." ) ]
+    line: Annotated[ str , Meta( description="The roads as a My Map draws them, or as Google plans the directions now, as an encoded polyline with 5 decimals. Empty when there are none." ) ]
+    engine: Annotated[ str , Meta( description="The route service that planned line, to plan the way back with. Empty when none did." ) ]
+    line_problem: Annotated[ str , Meta( description="Why directions came without Google's roads. Empty when they have them, and for a My Map." ) ]
 
 
 class ImportDriveReply( Reply ):
     drives: Annotated[ list[ ImportedDrive ] , Meta( description="One for directions. A My Map has one for each of its directions, or without any, one for each layer of places." ) ]
+
+
+def _google_roads( request: Request , drive: google_maps.Drive ) -> tuple[ list[ tuple[ float , float ] ] , str ]:
+    """The roads Google gives for directions, or why there are none. A link to
+    directions has only their places in it."""
+    mine = roads.access_for( request )
+    if not mine.usable( "google" ):
+        return [] , f"Google {mine.why_not( 'google' )}"
+    points = [ ( each.lat or 0.0 , each.lon or 0.0 ) for each in drive.places ]
+    halts = tuple( index for index , each in enumerate( drive.places[ 1:-1 ] , 1 ) if not each.through )
+    try:
+        found = roads.drive( mine , points , "google" , Ask( freeways=AVOID if drive.no_highways else USE , now=True , halts=halts ) )
+    except ProviderError as error:
+        print( f"[glare] google planned no route for a link: {re.sub( r'[-+]?[0-9]+[.][0-9]+' , '#' , str( error ) )[ :200 ]}" , flush=True )
+        return [] , f"Google did not plan it: {error}"
+    line = google_maps.thinned( found[ drive.choice if drive.choice < len( found ) else 0 ].coords )
+    if len( line ) < 2 or len( polyline.encode( line ) ) > LINE_CHARACTERS_MOST:
+        return [] , "Google's route is too long to follow"
+    if any( glare.meters( a , b ) > 2 * google_maps.LINE_END_METERS for a , b in ( ( line[ 0 ] , points[ 0 ] ) , ( line[ -1 ] , points[ -1 ] ) ) ):
+        return [] , "Google's route does not reach both ends"
+    return line , ""
 
 
 @route(
@@ -151,7 +174,8 @@ class ImportDriveReply( Reply ):
     tag="Glare" , errors=( 409 , ) ,
     description="The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. "
     "A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. "
-    "A My Map also has the roads it draws. With directions they are planned again by the route service, so they can differ from Google's." ,
+    "A My Map also has the roads it draws. The roads of directions are not in their link, so with a Google key their places are sent to Google, which "
+    "answers its route for now: the one picked in the link when it still offers it." ,
     mcp_note="Pass the places, and line if there is one, to glare_check." ,
     mcp="glare_import" , read_only=True ,
 )
@@ -173,9 +197,15 @@ def import_drive( request: Request , body: ImportDrive ) -> ImportDriveReply:
     usable = [ each for each in found if len( each.places ) <= STOPS_MOST + 2 ]
     if not usable:
         raise Refused( 400 , f"that route has more than {STOPS_MOST} stops" )
-    return ImportDriveReply( drives=[
-        ImportedDrive( name=each.name , start=spot( each.places[ 0 ] ) , stops=[ spot( stop ) for stop in each.places[ 1:-1 ] ] , end=spot( each.places[ -1 ] ) , line=polyline.encode( each.line ) ) for each in usable
-    ] )
+
+    def imported( drive: google_maps.Drive ) -> ImportedDrive:
+        line , problem = _google_roads( request , drive ) if drive.directions else ( drive.line , "" )
+        return ImportedDrive(
+            name=drive.name , start=spot( drive.places[ 0 ] ) , stops=[ spot( stop ) for stop in drive.places[ 1:-1 ] ] , end=spot( drive.places[ -1 ] ) ,
+            line=polyline.encode( line ) , engine="google" if drive.directions and line else "" , line_problem=problem ,
+        )
+
+    return ImportDriveReply( drives=[ imported( each ) for each in usable ] )
 
 
 class CheckGlare( RequestType ):

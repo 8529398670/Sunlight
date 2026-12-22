@@ -45,7 +45,9 @@ class Ask:
     """The road rules as every engine can be told them. An "avoid" only
     counts in backroads mode. depart is when the drive starts, as an RFC 3339
     UTC time ("2026-07-01T13:30:00Z"); empty means no traffic is considered
-    (only Google uses it)."""
+    (only Google uses it). now asks for the route as Google Maps shows it at
+    this moment, with its traffic, and halts are the points (by index) that
+    are stops rather than only driven through; both are Google's alone."""
 
     backroads: bool = False
     freeways: str = USE      # Interstates (and other motorways)
@@ -53,6 +55,8 @@ class Ask:
     unpaved: str = USE
     tracks: str = USE
     depart: str = ""
+    now: bool = False
+    halts: tuple[ int , ... ] = ()
 
     @classmethod
     def coerce( cls , value: "Ask | bool" ) -> "Ask":

@@ -1375,7 +1375,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 
 ## glare_import
 
-The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. A My Map also has the roads it draws. With directions they are planned again by the route service, so they can differ from Google's. Pass the places, and line if there is one, to glare_check.
+The start, stops and end of the directions in a Google Maps or My Maps link. It changes nothing: check or save the drive with them. A short link or a My Map is read from Google, and a place the link only names is searched for as in POST /api/glare/search. A My Map also has the roads it draws. The roads of directions are not in their link, so with a Google key their places are sent to Google, which answers its route for now: the one picked in the link when it still offers it. Pass the places, and line if there is one, to glare_check.
 
 |  |  |
 |---|---|

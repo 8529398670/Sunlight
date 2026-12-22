@@ -74,7 +74,9 @@ them all), and `~/.config/sunlight/` the data. The API is in
   satellite pictures.
 - **Google Maps links:** directions carry their places in the link. A short link
   and a My Map (shared with anyone with the link) are read from Google.
-  The roads a My Map draws are followed: Valhalla names and times them.
+  The roads a My Map draws are followed: Valhalla names and times them. A
+  directions link has no roads in it, so with a Google key Google is asked for
+  its route through the same places, and that is followed the same way.
 
 ## The code
 

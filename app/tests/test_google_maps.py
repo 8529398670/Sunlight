@@ -8,7 +8,9 @@ from unittest import mock
 
 from app.core import geocode , google_maps , outbound
 from app.core.google_maps import LinkError
-from app.roads.providers import polyline
+from app.roads import access as roads_access
+from app.roads.providers import Candidate , ProviderError , polyline
+from app.roads.providers.base import AVOID , Ask
 from app.tests.route_support import RoutesTestCase
 
 LONG = (
@@ -48,7 +50,31 @@ class GoogleMaps( RoutesTestCase ):
             "stops": [ { "name": "40.10000 -83.10000" , "lat": 40.1 , "lon": -83.1 } ] ,
             "end": { "name": "Oak Hall, Dayton, OH" , "lat": 40.2 , "lon": -83.4 } ,
             "line": "" ,
+            "engine": "" ,
+            "line_problem": reply[ "drives" ][ 0 ][ "line_problem" ] ,
         } ] )
+        self.assertIn( "no API key" , reply[ "drives" ][ 0 ][ "line_problem" ] )
+
+    def test_directions_follow_the_route_google_gives( self ) -> None:
+        roads = [ Candidate( coords=[ ( 40.0 , -83.0 ) , ( 40.1 , middle ) , ( 40.2 , -83.4 ) ] , seconds=60 , meters=100 ) for middle in ( -83.1 , -83.3 ) ]
+        first , second = ( polyline.encode( each.coords ) for each in roads )
+        access = roads_access.Access( keys={ "google": "google-key-000001" } , urls={} , timeout=5.0 )
+        dragged = "https://www.google.com/maps/dir/A/B/data=!4m16!4m15!1m8!2m2!1d-83.0!2d40.0!3m4!1m2!1d-83.2!2d40.05!3s0x88:0x1!1m3!2m2!1d-83.4!2d40.2!2m1!1b1!3e0!5i"
+        for link , line , ask in (
+            ( LONG , first , Ask( now=True , halts=( 1 , ) ) ) ,
+            ( dragged.replace( "!4m16!4m15" , "!4m18!4m17" ) + "1" , second , Ask( now=True , freeways=AVOID ) ) ,
+            ( dragged.replace( "!4m16!4m15" , "!4m18!4m17" ) + "7" , first , Ask( now=True , freeways=AVOID ) ) ,
+        ):
+            with self.subTest( link ) , mock.patch.object( roads_access , "access_for" , return_value=access ) , mock.patch.object( roads_access , "drive" , return_value=roads ) as drive:
+                status , reply = self.ask( link )
+                self.assertEqual( status , 200 , reply )
+                found = reply[ "drives" ][ 0 ]
+                self.assertEqual( ( found[ "line" ] , found[ "engine" ] , found[ "line_problem" ] ) , ( line , "google" , "" ) )
+                self.assertEqual( drive.call_args.args[ 2: ] , ( "google" , ask ) )
+        with mock.patch.object( roads_access , "access_for" , return_value=access ) , mock.patch.object( roads_access , "drive" , side_effect=ProviderError( "HTTP 403: no" ) ) , contextlib.redirect_stdout( io.StringIO() ):
+            status , reply = self.ask( LONG )
+        self.assertEqual( ( status , reply[ "drives" ][ 0 ][ "line" ] , reply[ "drives" ][ 0 ][ "engine" ] ) , ( 200 , "" , "" ) )
+        self.assertIn( "403" , reply[ "drives" ][ 0 ][ "line_problem" ] )
 
     def test_a_short_link_is_followed_once( self ) -> None:
         with mock.patch.object( outbound , "redirect" , return_value=LONG ) as redirect:

@@ -36,21 +36,28 @@ class LinkError( Exception ):
 
 @dataclass( frozen=True )
 class Place:
-    """lat and lon are None for a place the link only names."""
+    """lat and lon are None for a place the link only names. through is a point
+    the route was dragged through, where nobody stops."""
 
     name: str
     lat: float | None = None
     lon: float | None = None
+    through: bool = False
 
 
 @dataclass( frozen=True )
 class Drive:
     """line is the road as the map draws it, (lat, lon) in the order driven.
-    Empty when the link does not have it."""
+    Empty when the link does not have it. directions is a link to directions,
+    whose roads Google can be asked for: choice is which of its routes was
+    picked, counting from 0, and no_highways that it was told to avoid them."""
 
     name: str
     places: list[ Place ]
     line: list[ tuple[ float , float ] ] = field( default_factory=list )
+    directions: bool = False
+    choice: int = 0
+    no_highways: bool = False
 
 
 def drives( link: str ) -> list[ Drive ]:
@@ -101,8 +108,10 @@ def _map_id( host: str , path: str , query: dict[ str , list[ str ] ] ) -> str:
 
 def _directions( path: str , query: dict[ str , list[ str ] ] ) -> Drive:
     after = re.match( r"/maps/dir/(.*)" , path )
+    choice , no_highways = 0 , False
     if after and after.group( 1 ).strip( "/" ):
         places = _from_path( after.group( 1 ) )
+        choice , no_highways = _options( unquote_plus( after.group( 1 ).partition( "/data=" )[ 2 ] ) )
     else:
         # The two kinds of link that carry the places in the query.
         start = query.get( "origin" ) or query.get( "saddr" ) or [ "" ]
@@ -115,7 +124,7 @@ def _directions( path: str , query: dict[ str , list[ str ] ] ) -> Drive:
         raise LinkError( "that link has only one place in it" )
     if any( not each.name for each in places ):
         raise LinkError( "that route starts or ends at \"your location\", which the link does not give; put an address there in Google Maps and share it again" )
-    return Drive( name="" , places=places )
+    return Drive( name="" , places=places , directions=True , choice=choice , no_highways=no_highways )
 
 
 def _place( words: str ) -> Place:
@@ -156,7 +165,7 @@ def _from_path( rest: str ) -> list[ Place ]:
         if place.lat is None and place.name and spot:
             place = Place( name=place.name , lat=spot[ 0 ] , lon=spot[ 1 ] )
         # Points the route was dragged through come after the place before them.
-        places += [ place , *( _nameless( *each ) for each in through ) ]
+        places += [ place , *( replace( _nameless( *each ) , through=True ) for each in through ) ]
     return places
 
 
@@ -185,12 +194,23 @@ def _tree( data: str ) -> list[ Node ]:
     return take( 0 , len( entries ) , 0 )
 
 
+def _inside( nodes: object , field: str ) -> list[ list[ Node ] ]:
+    return [ value for name , kind , value in nodes if name == field and kind == "m" ] if isinstance( nodes , list ) else []
+
+
+def _options( data: str ) -> tuple[ int , bool ]:
+    """Which of Google's routes was picked, and whether it avoids highways."""
+    for outer in _inside( _tree( data ) , "4" ):
+        for route in _inside( outer , "4" ):
+            picked = next( ( value for name , kind , value in route if name == "5" and kind == "i" ) , "" )
+            avoid = any( ( "1" , "b" , "1" ) in options for options in _inside( route , "2" ) )
+            return ( int( picked ) if isinstance( picked , str ) and re.fullmatch( r"[0-9]" , picked ) else 0 ) , avoid
+    return 0 , False
+
+
 def _waypoints( data: str ) -> list[ tuple[ Spot | None , list[ Spot ] ] ]:
     """Where each place of the directions is, if data says, and the points the
     route was dragged through after it."""
-    def inside( nodes: object , field: str ) -> list[ list[ Node ] ]:
-        return [ value for name , kind , value in nodes if name == field and kind == "m" ] if isinstance( nodes , list ) else []
-
     def spot( nodes: list[ Node ] ) -> Spot | None:
         values = { name: value for name , kind , value in nodes if kind == "d" }
         try:
@@ -199,12 +219,12 @@ def _waypoints( data: str ) -> list[ tuple[ Spot | None , list[ Spot ] ] ]:
             return None
         return ( lat , lon ) if _on_earth( lat , lon ) else None
 
-    for outer in inside( _tree( data ) , "4" ):
-        for route in inside( outer , "4" ):
+    for outer in _inside( _tree( data ) , "4" ):
+        for route in _inside( outer , "4" ):
             found = []
-            for waypoint in inside( route , "1" ):
-                at = next( ( spot( each ) for each in inside( waypoint , "2" ) ) , None )
-                through = [ spot( each ) for via in inside( waypoint , "3" ) for each in inside( via , "1" ) ]
+            for waypoint in _inside( route , "1" ):
+                at = next( ( spot( each ) for each in _inside( waypoint , "2" ) ) , None )
+                through = [ spot( each ) for via in _inside( waypoint , "3" ) for each in _inside( via , "1" ) ]
                 found.append( ( at , [ each for each in through if each ] ) )
             if found:
                 return found
@@ -266,9 +286,13 @@ def _line( words: str , places: list[ Place ] ) -> list[ Spot ]:
     for point , place in ( ( line[ 0 ] , places[ 0 ] ) , ( line[ -1 ] , places[ -1 ] ) ):
         if place.lat is None or place.lon is None or meters( point , ( place.lat , place.lon ) ) > LINE_END_METERS:
             return []
-    if len( line ) > LINE_POINTS_MOST:
-        line = [ line[ index * ( len( line ) - 1 ) // ( LINE_POINTS_MOST - 1 ) ] for index in range( LINE_POINTS_MOST ) ]
-    return line
+    return thinned( line )
+
+
+def thinned( line: list[ Spot ] ) -> list[ Spot ]:
+    if len( line ) <= LINE_POINTS_MOST:
+        return line
+    return [ line[ index * ( len( line ) - 1 ) // ( LINE_POINTS_MOST - 1 ) ] for index in range( LINE_POINTS_MOST ) ]
 
 
 def _coordinates( words: str ) -> Spot | None:
