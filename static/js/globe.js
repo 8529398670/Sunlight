@@ -177,8 +177,9 @@ class GlobeView {
 
   // A drive, in the pieces it was answered in: [ { level , points } ],
   // points being [ lat , lon ]. keepView leaves the camera where it is. stops
-  // are the places on the way: [ { lat , lon } ].
-  setRoute( pieces , keepView , stops = [] ) {
+  // are the places on the way: [ { lat , lon } ]. part is the pieces to show
+  // up close, { first , count }, with the others faded, or null for all.
+  setRoute( pieces , keepView , stops = [] , part = null ) {
     if ( this.lines ) this.scene.primitives.remove( this.lines );
     this.lines = this.scene.primitives.add( new Cesium.PolylineCollection() );
     this.points.removeAll();
@@ -187,10 +188,12 @@ class GlobeView {
     const spots = ( points ) => points.map( ( [ lat , lon ] ) => Cesium.Cartesian3.fromDegrees( lon , lat ) );
     // Neighbors of one level are one line, so no gap shows at their joints.
     const runs = [];
-    pieces.forEach( ( piece ) => {
+    const inPart = ( index ) => !part || ( index >= part.first && index < part.first + part.count );
+    pieces.forEach( ( piece , index ) => {
       const last = runs[ runs.length - 1 ];
-      if ( last && last.level === piece.level ) last.points.push( ...piece.points.slice( 1 ) );
-      else runs.push( { level: piece.level , points: piece.points.slice() } );
+      const faded = !inPart( index );
+      if ( last && last.level === piece.level && last.faded === faded ) last.points.push( ...piece.points.slice( 1 ) );
+      else runs.push( { level: piece.level , faded , points: piece.points.slice() } );
     } );
     const whole = pieces.flatMap( ( piece ) => piece.points );
     this.route = whole.length > 1 ? Cesium.BoundingSphere.fromPoints( spots( whole ) ) : null;
@@ -201,7 +204,7 @@ class GlobeView {
     runs.forEach( ( run ) => this.lines.add( {
       positions: spots( run.points ),
       width: 9,
-      material: Cesium.Material.fromType( "PolylineOutline" , { color: color( "--glare-" + run.level ) , outlineColor: Cesium.Color.WHITE , outlineWidth: 3 } ),
+      material: Cesium.Material.fromType( "PolylineOutline" , { color: color( "--glare-" + run.level ).withAlpha( run.faded ? 0.35 : 1 ) , outlineColor: Cesium.Color.WHITE.withAlpha( run.faded ? 0.35 : 1 ) , outlineWidth: 3 } ),
     } ) );
     [ [ whole[ 0 ] , "#ffffff" ] , [ whole[ whole.length - 1 ] , "#111111" ] ].forEach( ( [ spot , fill ] ) => this.points.add( {
       position: spots( [ spot ] )[ 0 ],
@@ -217,16 +220,15 @@ class GlobeView {
       outlineColor: Cesium.Color.WHITE,
       outlineWidth: 3,
     } ) );
-    const middle = Cesium.Cartographic.fromCartesian( this.route.center );
-    this.place = { lat: Cesium.Math.toDegrees( middle.latitude ) , lon: Cesium.Math.toDegrees( middle.longitude ) };
     if ( keepView ) this.draw();
-    else this.goToRoute();
+    else this.goToRoute( part ? Cesium.BoundingSphere.fromPoints( spots( pieces.filter( ( _ , index ) => inPart( index ) ).flatMap( ( piece ) => piece.points ) ) ) : this.route );
   }
 
-  goToRoute() {
-    Dom.movedOnPurpose();
-    this.widget.camera.cancelFlight();
-    this.goTo( Math.min( this.far() , Math.max( 1500 , this.route.radius * 1.15 / Math.tan( this.reach() ) ) ) );
+  // The whole route, or the part of it inside a sphere.
+  goToRoute( sphere = this.route ) {
+    const middle = Cesium.Cartographic.fromCartesian( sphere.center );
+    this.place = { lat: Cesium.Math.toDegrees( middle.latitude ) , lon: Cesium.Math.toDegrees( middle.longitude ) };
+    this.goTo( Math.min( this.far() , Math.max( 1500 , sphere.radius * 1.15 / Math.tan( this.reach() ) ) ) );
   }
 
   // How high to stand for the whole Earth to fit the frame's shorter side,
