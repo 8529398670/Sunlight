@@ -30,6 +30,8 @@ const Glare = {
   recent: [],
   // How many of the year's seasons are listed before all are asked for.
   seasonsFirst: 4,
+  // How much of the worst glare still counts as the peak.
+  peakShare: 0.8,
   // What is on the screen: the chosen route at the chosen time, which while
   // the slider moves is read from the day's levels.
   shown: null,
@@ -981,63 +983,73 @@ const Glare = {
   },
 
   // The day's glare on a leg, or on the whole route, in minutes of the clock:
-  // the server's windows, cut where the sun is highest, each half with its own
-  // peak. The server's times are those of leaving; after is how many minutes
-  // later the leg begins, which makes them the times of getting to it. leave
-  // stays the time of leaving for the peak. glimpses tells which half of the
-  // day has any glare at all.
+  // one window for the morning sun and one for the evening sun, cut where the
+  // sun is highest, from the first glare to the last, breaks included. after is
+  // how many minutes after leaving the leg begins, which makes them the times
+  // of getting to it. leave stays the time of leaving for the peak. glimpses
+  // tells which half of the day has any glare at all.
   halves( answer , route , part = null , after = 0 ) {
     const leg = part || { first_piece: 0 , pieces: route.line.length , seconds: route.seconds };
     const rows = route.day_levels.map( ( levels ) => this.countLevels( leg , this.legLevels( leg , levels ) ) );
-    const noon = this.noonLeaving( answer , route , leg );
-    const halfOf = ( minutes ) => ( this.around( minutes , -noon ) < 720 ? "evening" : "morning" );
+    const noon = Math.ceil( this.noonLeaving( answer , route , leg ) / 5 ) * 5;
     // As the server counts a time of leaving (windows in app/core/glare.py).
     const least = Math.min( 30 , leg.seconds / 2 ) - 0.5;
-    const at = ( stamp ) => this.minutesOf( stamp.slice( 11 , 16 ) );
-    const found = ( part || route ).day.flatMap( ( each ) => {
-      const cut = [];
-      for ( let minutes = at( each.leave_from ); minutes <= at( each.leave_to ); minutes += 5 ) {
+    const glimpses = {};
+    const spells = [];
+    [ [ "morning" , noon + 720 ] , [ "evening" , noon ] ].forEach( ( [ half , starts ] ) => {
+      // The half day in the order it passes, over midnight too.
+      const steps = Array.from( { length: rows.length / 2 } , ( _ , index ) => {
+        const minutes = this.around( starts + index * 5 , 0 );
         const row = rows[ minutes / 5 ];
-        if ( row.strong_seconds + row.some_seconds < least ) continue;
-        const half = halfOf( minutes );
-        let last = cut[ cut.length - 1 ];
-        if ( !last || last.half !== half ) {
-          last = { half , from: minutes , leave: minutes , level: "some" , cost: 0 };
-          cut.push( last );
-        }
-        last.to = minutes;
-        if ( row.strong_seconds ) last.level = "strong";
-        // Of equals the first, unless the server's own peak is one of them.
-        const more = this.cost( row ) - last.cost;
-        if ( more > 0.01 || ( more > -0.01 && minutes === at( each.worst_at ) ) ) Object.assign( last , { leave: minutes , cost: this.cost( row ) } );
-      }
-      return cut;
+        return { minutes , cost: this.cost( row ) , strong: row.strong_seconds > 0 , counts: row.strong_seconds + row.some_seconds >= least };
+      } );
+      glimpses[ half ] = steps.some( ( each ) => each.cost > 0 );
+      const glare = steps.filter( ( each ) => each.counts );
+      if ( !glare.length ) return;
+      const { middle , around , cost } = this.peakOf( steps );
+      spells.push( {
+        half,
+        from: this.around( glare[ 0 ].minutes , after ),
+        to: this.around( glare[ glare.length - 1 ].minutes , after ),
+        leave: middle,
+        peak: this.around( middle , after ),
+        around,
+        level: glare.some( ( each ) => each.strong ) ? "strong" : "some",
+        cost,
+      } );
     } );
-    // On a long drive, midnight of leaving can be the middle of a leg's glare.
-    const first = found[ 0 ];
-    const last = found[ found.length - 1 ];
-    if ( after && found.length > 1 && first.half === last.half && first.from + 1440 - last.to <= 15 ) {
-      found.shift();
-      last.to = first.to;
-      if ( first.level === "strong" ) last.level = "strong";
-      if ( first.cost > last.cost ) Object.assign( last , { leave: first.leave , cost: first.cost } );
-    }
-    const glimpses = { morning: false , evening: false };
-    rows.forEach( ( row , index ) => { if ( this.cost( row ) ) glimpses[ halfOf( index * 5 ) ] = true; } );
-    return {
-      spells: found.map( ( each ) => ( { ...each , from: this.around( each.from , after ) , to: this.around( each.to , after ) , peak: this.around( each.leave , after ) } ) )
-        .sort( ( a , b ) => ( a.half === b.half ? a.from - b.from : a.half === "morning" ? -1 : 1 ) ),
-      glimpses,
-    };
+    return { spells , glimpses };
+  },
+
+  // The peak of a half day: the times in a row around its worst with at least
+  // peakShare of that glare, as the middle one and the minutes either side.
+  // Glare often stays the same for an hour, so one time alone would be chance.
+  // Of several such spells that reach the worst, the longest.
+  peakOf( steps ) {
+    const cost = Math.max( ...steps.filter( ( each ) => each.counts ).map( ( each ) => each.cost ) );
+    const runs = [];
+    steps.forEach( ( each , index ) => {
+      if ( !each.counts || each.cost < cost * this.peakShare ) return;
+      let run = runs[ runs.length - 1 ];
+      if ( !run || run.last !== index - 1 ) {
+        run = { first: index , last: index , worst: false };
+        runs.push( run );
+      }
+      run.last = index;
+      if ( each.cost > cost - 0.01 ) run.worst = true;
+    } );
+    const { first , last } = runs.filter( ( run ) => run.worst ).reduce( ( kept , run ) => ( run.last - run.first > kept.last - kept.first ? run : kept ) );
+    const reach = Math.floor( ( last - first ) / 2 );
+    return { middle: steps[ first + reach ].minutes , around: Math.max( 1 , reach ) * 5 , cost };
   },
 
   // The two lines every window is told in.
   spellLines( each , tagged = false ) {
-    const { from , to , peak } = each;
+    const { from , to , peak , around } = each;
     return [
       Dom.el( "span" , { class: "d-block fw-semibold" , text: I18n.get( from === to ? "glare.window_one" : "glare.window" )
         .replace( "{from}" , ClockRules.minutesText( from ) ).replace( "{to}" , ClockRules.minutesText( to ) ) + ( tagged ? " · " + I18n.get( "glare.window_worst" ) : "" ) } ),
-      Dom.el( "span" , { class: "d-block small" , text: I18n.get( "glare.window_peak" ).replace( "{peak}" , ClockRules.minutesText( peak ) ) } ),
+      Dom.el( "span" , { class: "d-block small" , text: I18n.get( "glare.window_peak" ).replace( "{peak}" , ClockRules.minutesText( peak ) ).replace( "{minutes}" , around ) } ),
     ];
   },
 
