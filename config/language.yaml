@@ -31,6 +31,8 @@ nav:
   menu: "Menu"
   close: "Close"
   skip: "Skip to content"
+  # The icon sidebar's button for the screens that are not about the sun.
+  more: "Account and settings"
   # What a screen reader calls the two sets of links.
   top_label: "Top bar"
   sidebar_label: "Screens"
@@ -1270,6 +1272,7 @@ sun:
 places:
   none: "Search for a city or ZIP code to start."
   select_label: "Place"
+  menu: "Add or change a place"
   search_label: "Add a place"
   search_placeholder: "City or ZIP code"
   search_button: "Search"
@@ -1346,6 +1349,7 @@ clocks:
 
 # The globe on the Clock changes and Sun and shade screens (static/js/globe.js).
 globe:
+  options: "Map options"
   map_label: "Map"
   map_satellite: "Satellite"
   map_streets: "Streets"

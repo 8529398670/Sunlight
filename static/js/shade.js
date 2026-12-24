@@ -44,6 +44,7 @@ const Shade = {
     this.picture = name;
     Dom.show( Dom.get( "shade-picture-of-globe" ) , name === "globe" );
     Dom.show( Dom.get( "shade-bands" ) , name === "globe" );
+    Dom.show( Dom.get( "shade-options" ) , name === "globe" );
     Dom.show( Dom.get( "shade-picture-of-orbit" ) , name === "orbit" );
     Dom.show( Dom.get( "shade-orbit-controls" ) , name === "orbit" );
     Orbit.show( name === "orbit" );

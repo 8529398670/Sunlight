@@ -26,6 +26,10 @@ const Nav = {
   fallback: "account",
   // Matches Bootstrap's lg breakpoint, where offcanvas-lg becomes a column.
   wide: window.matchMedia( "(min-width: 992px)" ),
+  // Folded to icons below this until the menu button says otherwise.
+  roomy: window.matchMedia( "(min-width: 1600px)" ),
+  // From here up a screen's [data-bar] controls sit in the top bar.
+  barred: window.matchMedia( "(min-width: 768px)" ),
   // Collapsed-or-not is a per-browser convenience, like the theme.
   storageKey: "sidebar-collapsed",
   // Old hash links to screens that are now cards on Account: hash -> card id.
@@ -47,6 +51,10 @@ const Nav = {
     } );
     // Before the sidebar appears, so a collapsed one never flashes open.
     this.setCollapsed( this.savedCollapsed() );
+    this.roomy.addEventListener( "change" , () => this.setCollapsed( this.savedCollapsed() ) );
+    this.initMore();
+    Dom.all( "[data-bar]" ).forEach( ( bar ) => this.bars.push( { bar , home: bar.parentElement } ) );
+    this.barred.addEventListener( "change" , () => this.placeBars( this.current() ) );
     Dom.show( Dom.get( "sidebar" ) , true );
     const toggle = Dom.get( "sidebar-toggle" );
     toggle.addEventListener( "click" , () => this.toggleSidebar() );
@@ -64,6 +72,37 @@ const Nav = {
     } );
     this.adoptHash();
     this.render();
+  },
+
+  // The screens behind the icon sidebar's gear: a panel that a click
+  // elsewhere, Escape or picking a screen closes.
+  initMore() {
+    const button = Dom.get( "sidebar-more-button" );
+    const panel = Dom.get( "sidebar-more" );
+    button.addEventListener( "click" , () => this.setMore( !panel.classList.contains( "sidebar-more-open" ) ) );
+    document.addEventListener( "click" , ( event ) => {
+      if ( !panel.contains( event.target ) && !button.contains( event.target ) ) this.setMore( false );
+    } );
+    document.addEventListener( "keydown" , ( event ) => {
+      if ( event.key !== "Escape" || !panel.classList.contains( "sidebar-more-open" ) ) return;
+      this.setMore( false );
+      button.focus();
+    } );
+  },
+
+  setMore( open ) {
+    Dom.get( "sidebar-more" ).classList.toggle( "sidebar-more-open" , open );
+    Dom.get( "sidebar-more-button" ).setAttribute( "aria-expanded" , String( open ) );
+  },
+
+  // Puts the showing screen's controls in the top bar, and every other
+  // screen's back on its screen. On a phone they all stay on their screens.
+  bars: [],
+  placeBars( name ) {
+    this.bars.forEach( ( { bar , home } ) => {
+      const parent = this.barred.matches && bar.getAttribute( "data-bar" ) === name ? Dom.get( "bar-screen" ) : home;
+      if ( bar.parentElement !== parent ) parent.append( bar );
+    } );
   },
 
   // A plain click on a link to a path this page shows. A new tab, a
@@ -168,6 +207,9 @@ const Nav = {
       if ( active ) link.setAttribute( "aria-current" , "page" );
       else link.removeAttribute( "aria-current" );
     } );
+    Dom.get( "sidebar-more-button" ).classList.toggle( "active" , Boolean( document.querySelector( "#sidebar-more .nav-link.active" ) ) );
+    this.setMore( false );
+    this.placeBars( name );
     if ( found && found.card ) Dom.reveal( found.card , "start" );
     else {
       Dom.movedOnPurpose();
@@ -183,6 +225,8 @@ const Nav = {
   announce( name ) {
     const heading = document.querySelector( '.view[data-view="' + name + '"] h2' );
     if ( !heading ) return;
+    Dom.text( Dom.get( "bar-title" ) , heading.textContent );
+    Dom.show( Dom.get( "bar-title" ) , true );
     const title = I18n.get( "nav.page_title" );
     if ( title !== "" ) document.title = title.replace( "{screen}" , heading.textContent ).replace( "{app}" , I18n.get( "app.title" ) );
     const moved = this.shown !== undefined && this.shown !== name;
@@ -192,8 +236,8 @@ const Nav = {
     heading.focus( { preventScroll: true } );
   },
 
-  // The menu button: on a wide screen it folds the sidebar column away and
-  // back; on a phone it slides the panel in and out. Only the folding is
+  // The menu button: on a wide screen it folds the sidebar column to icons
+  // and back; on a phone it slides the panel in and out. Only the folding is
   // undoable: the phone panel is gone again as soon as a screen is picked.
   toggleSidebar() {
     if ( this.wide.matches ) {
@@ -212,22 +256,27 @@ const Nav = {
   setCollapsed( collapsed ) {
     document.documentElement.classList.toggle( "sidebar-collapsed" , collapsed );
     Dom.get( "sidebar-toggle" ).setAttribute( "aria-expanded" , String( !collapsed ) );
+    this.setMore( false );
+    // An icon's name shows on hover; beside its own words it would only repeat them.
+    Dom.all( "#sidebar-nav > .nav-link" ).forEach( function ( link ) {
+      if ( collapsed ) link.title = link.textContent.trim();
+      else link.removeAttribute( "title" );
+    } );
   },
 
   saveCollapsed( collapsed ) {
     this.setCollapsed( collapsed );
     try {
-      if ( collapsed ) window.localStorage.setItem( this.storageKey , "1" );
-      else window.localStorage.removeItem( this.storageKey );
+      window.localStorage.setItem( this.storageKey , collapsed ? "1" : "0" );
     } catch ( error ) { /* storage blocked: it just is not remembered */ }
   },
 
   savedCollapsed() {
     try {
-      return window.localStorage.getItem( this.storageKey ) === "1";
-    } catch ( error ) {
-      return false;
-    }
+      const saved = window.localStorage.getItem( this.storageKey );
+      if ( saved !== null ) return saved === "1";
+    } catch ( error ) { /* storage blocked: the width decides */ }
+    return !this.roomy.matches;
   },
 
   // On a phone the sidebar is a slide-in panel; picking a screen closes it,

@@ -78,7 +78,8 @@
   --app-btn-transform: none;
   --app-btn-spacing: normal;
   --app-sidebar-width: 15rem;
-  --app-navbar-height: 4rem;
+  --app-rail-width: 3.5rem;
+  --app-navbar-height: 3rem;
 }
 
 :root[data-bs-theme="dark"] {
@@ -450,6 +451,8 @@ progress { accent-color: var(--app-second); }
 .dropdown-item { display: flex; align-items: center; min-height: 44px; }
 @media (min-width: 576px) and (pointer: fine) {
   .btn-sm { display: inline-block; min-height: 0; min-width: 0; }
+  .btn-group-sm > .btn { min-height: 0; }
+  .globe-float .form-select.form-select-sm, .form-control.sun-year-input.form-control-sm { min-height: 0; }
   .dropdown-item { display: block; min-height: 0; }
 }
 .form-control, .form-select { font-size: 1rem; min-height: 44px; background-color: var(--app-surface); }
@@ -478,7 +481,8 @@ progress { accent-color: var(--app-second); }
    cards, the banners -- keeps the width it always had, centred. */
 .app-main > :not(#signed-in) { width: 100%; max-width: 60rem; margin-inline: auto; }
 /* max-width: a long name under Account ends in an ellipsis instead of widening the sidebar. */
-.app-sidebar .nav-link { display: flex; align-items: center; gap: 0.6rem; max-width: 100%; }
+.app-sidebar .nav-link:not(.sidebar-more-button) { display: flex; }
+.app-sidebar .nav-link { align-items: center; gap: 0.6rem; max-width: 100%; }
 .app-sidebar .nav-link .bi { font-size: 1.1rem; }
 .nav-link-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .nav-link-sub { font-size: 0.8rem; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -492,10 +496,35 @@ progress { accent-color: var(--app-second); }
   letter-spacing: 0.04em;
   color: var(--bs-secondary-color);
 }
-.sidebar-group { display: flex; flex-direction: column; gap: 0.25rem; }
+.sidebar-group, .sidebar-more { display: flex; flex-direction: column; gap: 0.25rem; }
+.sidebar-more-button { display: none; width: 100%; border: 0; }
+.app-sidebar .sidebar-more-button:not(.active) { background: none; }
 
 /* A fixed height, so the sticky sidebar below knows where to start. */
-.app-navbar { height: var(--app-navbar-height); flex-wrap: nowrap; }
+.app-navbar { height: var(--app-navbar-height); flex-wrap: nowrap; padding-block: 0; }
+.app-navbar > .container-fluid { flex-wrap: nowrap; }
+/* The one bar: the screen's name, its own controls, and the place. Signed in,
+   the name of the screen stands where the app's name and tagline were. */
+.bar-title { flex: 1 1 0; min-width: 0; font-size: 1.15rem; font-weight: 600; }
+.app-navbar:has(#bar-title:not([hidden])) .app-brand { margin-inline-end: 0 !important; }
+.app-navbar:has(#bar-title:not([hidden])) .app-brand > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.app-navbar:has(#bar-title:not([hidden])) .navbar-text { display: none !important; }
+#app-nav { min-width: 0; }
+#bar-screen .btn, #bar-screen .form-control { min-height: 0; padding-block: 0.25rem; }
+#bar-screen .btn { --bs-btn-bg: var(--app-surface); --bs-btn-disabled-bg: var(--app-surface); }
+.place-bar { display: flex; align-items: center; min-width: 0; }
+.place-bar > .form-select { width: clamp(8rem, 20vw, 16rem); min-height: 0; padding-block: 0.25rem; text-overflow: ellipsis; }
+.place-menu { width: min(24rem, calc(100vw - 1.5rem)); padding: 1rem; }
+.place-results { max-height: 50vh; overflow-y: auto; }
+/* On a phone the screen's name needs the icon's room. */
+@media (max-width: 575.98px) {
+  .app-navbar:has(#bar-title:not([hidden])) .app-brand { display: none; }
+  .bar-title { font-size: 1.05rem; }
+  .place-bar > .form-select { width: 7rem; }
+}
+@media (pointer: coarse) {
+  .place-bar > .form-select, #bar-screen .btn, #bar-screen .form-control { min-height: 44px; }
+}
 
 @media (min-width: 992px) {
   .app-shell { display: flex; align-items: flex-start; }
@@ -510,10 +539,32 @@ progress { accent-color: var(--app-second); }
     padding: 1rem 0.75rem;
     border-right: 1px solid var(--app-border);
   }
+  /* The menu button folds the sidebar to icons, which is how it starts below
+     1600px. nav.js sets the class on <html>. */
+  .sidebar-collapsed .app-sidebar { flex-basis: var(--app-rail-width); padding: 0.5rem 0.375rem; z-index: 1015; }
+  .sidebar-collapsed #sidebar-nav > .nav-link { justify-content: center; padding: 0.6rem 0; }
+  .sidebar-collapsed #sidebar-nav > .nav-link > .bi { font-size: 1.3rem; line-height: 1; }
+  .sidebar-collapsed #sidebar-nav > .nav-link > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sidebar-collapsed .sidebar-more-button { display: flex; }
+  /* Fixed, so the narrow column does not cut it off. */
+  .sidebar-collapsed .sidebar-more:not(.sidebar-more-open) { display: none; }
+  .sidebar-collapsed .sidebar-more {
+    position: fixed;
+    top: calc(var(--app-navbar-height) + 0.5rem);
+    left: calc(var(--app-rail-width) + 0.25rem);
+    width: 15rem;
+    max-height: calc(100dvh - var(--app-navbar-height) - 1rem);
+    overflow-y: auto;
+    padding: 0.5rem;
+    background: var(--app-chrome);
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius);
+    box-shadow: var(--app-shadow-lg);
+  }
+  .sidebar-collapsed .sidebar-more .nav-link { padding-block: 0.35rem; }
+}
+@media (min-width: 1600px) {
   .app-main { padding: 1.5rem; }
-  /* The menu button folds the sidebar away; the content re-centres in the
-     full width. nav.js sets the class on <html>. */
-  .sidebar-collapsed .app-sidebar { display: none; }
 }
 
 /* Nothing moves under the reader (see Dom.steady in dom.js). The scrollbar
@@ -558,8 +609,10 @@ html { scrollbar-gutter: stable; overflow-anchor: auto; }
 /* The sun screens: pictures, charts and tables side by side, so every bit of
    width is used. */
 .view.view-fill { max-width: none; }
-.view-title { margin: 0; font-size: 1.5rem; color: var(--app-second-text); }
-.view-description { margin: -0.5rem 0 0; color: var(--bs-secondary-color); }
+/* The top bar shows the screen's name; its heading is for screen readers. The
+   sun screens explain themselves, so their description is too. */
+.view > .view-title, .view-fill > .view-description { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.view-description { margin: 0; color: var(--bs-secondary-color); }
 .view .card-title { font-size: 1.1rem; font-weight: 600; margin-bottom: 0.75rem; }
 /* Prose keeps its measure, however wide the screen: a line past ~70
    characters is hard to follow back to its start. */
@@ -922,29 +975,16 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   --sky-moon: #d5d9e2;
   --sky-line: #ffffff;
 }
-.sun-place-bar { margin: 0 0 1rem; }
-/* One line on a wide screen, so the screen under it gets the height. What the
-   search finds lies over that screen instead of pushing it down. */
-@media (min-width: 1200px) {
-  .sun-place-bar > .card-body { padding-block: 0.5rem; }
-  .place-line { align-items: center; }
-  .place-line > .col-lg-6:not([hidden]) { width: auto; display: flex; align-items: center; gap: 0.75rem; }
-  .place-line .form-label { flex: none; margin: 0; }
-  .place-line .form-select { width: 16rem; }
-  .place-line .form-text { margin: 0 !important; white-space: nowrap; }
-  .place-line .btn { white-space: nowrap; }
-  .place-line > .place-search { position: relative; flex: 1 1 18rem; max-width: 34rem; margin-inline-start: auto; }
-  .place-line form { flex: 1 1 auto; display: flex; align-items: center; gap: 0.75rem; }
-  .place-line .place-search > #place-results { position: absolute; top: 100%; inset-inline: 0.5rem; z-index: 1000; max-height: 60vh; overflow-y: auto; }
-  .place-line #place-results:not(:empty) { padding: 0.5rem; background: var(--app-surface); border: 1px solid var(--app-border); border-radius: var(--app-radius); box-shadow: var(--bs-box-shadow); }
-}
-@media (min-width: 1200px) and (max-width: 1899.98px) {
-  .place-line .form-text { display: none; }
-}
 @media (min-width: 1200px) {
   #today-table td { white-space: nowrap; }
 }
 .sun-year-input { width: 7rem; }
+.sun-year-input.form-control-sm { width: 5.5rem; }
+.clocks-jumps .btn { padding-inline: 0.45rem; font-size: 0.8rem; }
+/* The value takes what it needs and its name gets the rest. */
+.clocks-view dl.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.75rem; margin-inline: 0; }
+.clocks-view dl.row > * { width: auto; max-width: none; padding: 0; white-space: nowrap; }
+.clocks-view dl.row > dt { white-space: normal; }
 .sun-day { fill: var(--sun-day); }
 .sun-twilight { fill: var(--sun-twilight); }
 .sun-night { fill: var(--sun-night); }
@@ -962,6 +1002,31 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .sun-key-less { background: var(--sun-band-less); }
 .sun-key-least { background: var(--sun-band-least); }
 .sun-globe { position: relative; height: min(32rem, 60vh); border-radius: var(--app-radius); overflow: hidden; background: var(--app-nested); }
+
+/* A globe or map that fills its card, with its controls over it. On a phone
+   they would cover it, so there they stand above and below. */
+.globe-top, .globe-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.globe-top { margin-bottom: 0.5rem; }
+.globe-bottom { margin-top: 0.5rem; }
+.globe-options { margin-inline-start: auto; }
+.globe-menu { width: 18rem; padding: 1rem; }
+.globe-menu.show { display: grid; gap: 0.75rem; }
+.globe-hint { margin: 0.4rem 0 0; }
+.globe-key { display: flex; flex-wrap: wrap; gap: 0.1rem 0.75rem; }
+@media (min-width: 768px) {
+  .card > .globe-float { position: relative; padding: 0; }
+  .globe-float .sun-globe { border-radius: calc(var(--app-radius) - 1px); }
+  .globe-top, .globe-bottom { position: absolute; z-index: 5; inset-inline: 0.6rem; margin: 0; pointer-events: none; }
+  .globe-top > *, .globe-bottom > * { pointer-events: auto; }
+  .globe-top { top: 0.6rem; }
+  /* Clear of the map's credit line. */
+  .globe-bottom { bottom: 1.75rem; align-items: flex-end; }
+  .globe-views { margin-inline-start: auto; }
+  .globe-top .btn, .globe-bottom .btn { --bs-btn-bg: var(--app-surface); }
+  .globe-key { flex-direction: column; padding: 0.4rem 0.6rem; border-radius: var(--app-radius-sm); background: color-mix(in srgb, var(--app-surface) 88%, transparent); }
+  .globe-float .orbit-facts { top: 3.5rem; }
+  .globe-float .globe-hint, .globe-float .shade-picture > .form-text { padding: 0 0.8rem 0.4rem; }
+}
 
 /* The Glare screen. The three levels are the route's colors on the map too
    (route_map.js reads them). */
@@ -1116,12 +1181,16 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   .shade-buttons { flex-wrap: nowrap; overflow-x: auto; }
   .shade-buttons .btn { flex: none; }
 }
+/* Beside the sidebar, not over it. */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .shade-controls { inset-inline-start: var(--app-sidebar-width); }
+  .sidebar-collapsed .shade-controls { inset-inline-start: var(--app-rail-width); }
+}
 @media (min-width: 1200px) {
   .shade-work { display: grid; grid-template-columns: minmax(0, 1fr) clamp(24rem, 27vw, 38rem); }
   .shade-panel:not(.shade-panel-shown) { display: none; }
   .shade-tabs { flex: none; }
-  .shade-view > .view-title, .shade-view > .view-description, .clocks-view > .view-title, .clocks-view > .view-description { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .shade-globe-card { min-height: 26rem; }
+  .shade-globe-card { min-height: 20rem; }
   .shade-globe-card > .card-body, .shade-picture:not([hidden]) { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
   .shade-globe-card .sun-globe { flex: 1 1 0; height: auto; min-height: 12rem; }
   .shade-globe-card .form-text { max-width: none; }
@@ -1134,10 +1203,10 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 /* Clock changes: the globe is as tall as the times and charts beside it leave room for. */
 @media (min-width: 1200px) {
   .app-main:has(> #signed-in > .clocks-view.view-active) { padding-block: 1rem; }
-  .clocks-globe-card { flex: 1 1 auto; }
+  /* The whole globe and its buttons fit the window. */
+  .clocks-globe-card { flex: none; height: clamp(22rem, calc(100dvh - var(--app-navbar-height) - 2rem), 40rem); }
   .clocks-globe-card > .card-body { display: flex; flex-direction: column; }
-  .clocks-globe-card .btn-group { align-self: flex-start; }
-  .clocks-globe-card .sun-globe { flex: 1 1 0; height: auto; min-height: 18rem; }
+  .clocks-globe-card .sun-globe { flex: 1 1 0; height: auto; min-height: 0; }
 }
 /* In a low window the picture needs the height more than its hint does. */
 @media (min-width: 1200px) and (max-height: 859.98px) {
@@ -1145,7 +1214,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 }
 /* The whole screen fits the window, and only a panel that is too tall for it
    scrolls, by itself. In a window too low for that the page scrolls as usual. */
-@media (min-width: 1200px) and (min-height: 660px) {
+@media (min-width: 1200px) and (min-height: 560px) {
   .app-main:has(> #signed-in > .shade-view.view-active) { height: calc(100dvh - var(--app-navbar-height)); padding-block: 1rem; }
   .app-main > #signed-in:not([hidden]):has(> .shade-view.view-active) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
   .shade-view.view-active, .shade-work:not([hidden]) { flex: 1 1 0; min-height: 0; }

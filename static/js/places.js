@@ -1,8 +1,8 @@
-// The place every sun screen works from: the bar above them, with the saved
-// places and the search. Choosing a search result saves it.
+// The place every sun screen works from, in the top bar: the saved places, and
+// a menu to add, rename or delete one. Choosing a search result saves it.
 //
 // A screen that needs a place marks its section data-needs-place, and hears
-// "place" on window when another is chosen. With none saved, the bar asks for
+// "place" on window when another is chosen. With none saved, a card asks for
 // one and the screen waits. "places" says the list was read again.
 const Places = {
   list: [],
@@ -14,6 +14,12 @@ const Places = {
     Dom.onPress( Dom.get( "place-default-button" ) , () => this.makeDefault() );
     Dom.onPress( Dom.get( "place-rename-button" ) , () => this.rename() );
     Dom.onPress( Dom.get( "place-delete-button" ) , () => this.remove() );
+    Dom.get( "place-first-button" ).addEventListener( "click" , ( event ) => {
+      // The same click, reaching the page, would close the menu again.
+      event.stopPropagation();
+      this.menu().show();
+      Dom.get( "place-query" ).focus();
+    } );
     window.addEventListener( "nav" , () => this.paint() );
     await this.load();
   },
@@ -28,6 +34,10 @@ const Places = {
     this.paint();
     if ( !before || !this.current || before.id !== this.current.id ) this.tell();
     window.dispatchEvent( new CustomEvent( "places" ) );
+  },
+
+  menu() {
+    return bootstrap.Dropdown.getOrCreateInstance( Dom.get( "place-menu-button" ) );
   },
 
   tell() {
@@ -57,11 +67,13 @@ const Places = {
     const have = this.current !== null;
     Dom.all( "[data-place-body]" ).forEach( ( body ) => Dom.show( body , have ) );
     Dom.show( Dom.get( "place-chosen" ) , have );
-    Dom.show( Dom.get( "place-none" ) , !have );
+    Dom.show( Dom.get( "place-select" ) , have );
+    Dom.show( Dom.get( "place-none" ) , needed && !have );
     if ( !have ) return;
     const select = Dom.get( "place-select" );
     Dom.swap( select , ...this.list.map( ( place ) => Dom.el( "option" , { text: this.label( place ) , attrs: { value: place.id } } ) ) );
     select.value = this.current.id;
+    Dom.text( Dom.get( "place-name" ) , this.label( this.current ) );
     Dom.text( Dom.get( "place-position" ) , this.position( this.current ) );
     Dom.get( "place-default-button" ).disabled = this.current.is_default;
     Dom.text( Dom.get( "place-default-text" ) , I18n.get( this.current.is_default ? "places.is_default" : "places.make_default" ) );
@@ -102,6 +114,7 @@ const Places = {
     Dom.clear( Dom.get( "place-results" ) );
     Dom.get( "place-query" ).value = "";
     Undo.saved( Dom.get( "place-search-form" ) );
+    this.menu().hide();
     if ( same ) return this.choose( same.id );
     try {
       await this.add( found , true );
@@ -143,6 +156,7 @@ const Places = {
 
   rename() {
     const place = this.current;
+    this.menu().hide();
     const set = async ( name ) => { await Api.renamePlace( place.id , name ); await this.load(); };
     return Dom.form( {
       title: I18n.get( "places.rename_title" ),
