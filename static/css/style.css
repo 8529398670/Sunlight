@@ -513,14 +513,16 @@ progress { accent-color: var(--app-second); }
 #bar-screen .btn, #bar-screen .form-control { min-height: 0; padding-block: 0.25rem; }
 #bar-screen .btn { --bs-btn-bg: var(--app-surface); --bs-btn-disabled-bg: var(--app-surface); }
 .place-bar { display: flex; align-items: center; min-width: 0; }
-.place-bar > .form-select { width: clamp(8rem, 20vw, 16rem); min-height: 0; padding-block: 0.25rem; text-overflow: ellipsis; }
+/* As wide as the chosen place's name (Places.fit), the arrow and the borders. */
+.place-bar > .form-select { flex: 0 1 auto; width: calc(var(--place-text, 8rem) + 2.25rem + 4px); max-width: 20rem; min-width: 0; min-height: 0; padding-block: 0.25rem; padding-inline: 0.5rem 1.75rem; background-position: right 0.5rem center; text-overflow: ellipsis; }
 .place-menu { width: min(24rem, calc(100vw - 1.5rem)); padding: 1rem; }
 .place-results { max-height: 50vh; overflow-y: auto; }
 /* On a phone the screen's name needs the icon's room. */
 @media (max-width: 575.98px) {
   .app-navbar:has(#bar-title:not([hidden])) .app-brand { display: none; }
   .bar-title { font-size: 1.05rem; }
-  .place-bar > .form-select { width: 7rem; }
+  /* The place takes what the name of the screen leaves. */
+  .app-navbar:has(#place-bar:not([hidden])) .bar-title { flex: 1 0 auto; }
 }
 @media (pointer: coarse) {
   .place-bar > .form-select, #bar-screen .btn, #bar-screen .form-control { min-height: 44px; }
@@ -1251,6 +1253,9 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .sun-disc { fill: var(--sun-day); stroke: var(--app-text); stroke-width: 0.75; }
 .sun-shadow { stroke: var(--app-text); stroke-opacity: 0.6; stroke-width: 4; stroke-linecap: round; }
 .sun-post { fill: var(--app-text); }
+.solar-date { width: 16rem; }
+/* Kept in place, not hidden: the browser opens its calendar beside it. */
+.solar-calendar { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 .solar-orbit { fill: none; stroke: var(--app-border); }
 .solar-name { fill: var(--app-text); font-size: 0.6rem; text-anchor: middle; }
 .solar-planet { stroke: var(--app-text); stroke-width: 0.5; }

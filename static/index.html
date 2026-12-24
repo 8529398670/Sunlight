@@ -968,7 +968,14 @@
                   <input id="solar-day" class="form-range d-block" type="range" min="0" max="364" />
                 </div>
                 <div class="col-lg-auto d-flex flex-wrap gap-2">
-                  <input id="solar-date" class="form-control w-auto" type="date" min="1970-01-01" max="2100-12-31" data-i18n-attr="aria-label:today.date_label" />
+                  <div class="solar-date">
+                    <div class="input-group flex-nowrap position-relative">
+                      <input id="solar-date" class="form-control" type="text" autocomplete="off" spellcheck="false" enterkeyhint="go" data-i18n-attr="aria-label:today.date_label,title:solar.date_hint" />
+                      <!-- Only its calendar is used, opened by the button. -->
+                      <input id="solar-calendar" class="solar-calendar" type="date" min="0001-01-01" max="3000-12-31" tabindex="-1" aria-hidden="true" />
+                      <button id="solar-calendar-open" type="button" class="btn btn-outline-secondary" data-i18n-attr="aria-label:solar.calendar,title:solar.calendar"><i class="bi bi-calendar3" aria-hidden="true"></i></button>
+                    </div>
+                  </div>
                   <button id="solar-today" type="button" class="btn btn-outline-secondary" data-i18n="today.now"></button>
                   <button id="solar-play" type="button" class="btn btn-primary"><i id="solar-play-icon" class="bi bi-play-fill" aria-hidden="true"></i> <span id="solar-play-text"></span></button>
                 </div>

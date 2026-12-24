@@ -315,8 +315,9 @@ class Google( NoNetwork ):
 
 
 class Usable( unittest.TestCase ):
-    def test_osrm_is_the_default_and_needs_no_key( self ) -> None:
-        self.assertEqual( roads_access.DEFAULT_ENGINE , "osrm" )
+    def test_google_is_the_default_with_a_key_and_osrm_without( self ) -> None:
+        self.assertEqual( access( { "google": KEY_ONE } ).default() , "google" )
+        self.assertEqual( access( { "ors": KEY_ONE } ).default() , "osrm" )
         self.assertTrue( access().usable( "osrm" ) )
         self.assertFalse( ENGINES[ "osrm" ].needs_key )
 
@@ -338,7 +339,7 @@ class Usable( unittest.TestCase ):
     def test_the_keys_are_not_in_the_repr( self ) -> None:
         self.assertNotIn( KEY_ONE , repr( access( { "ors": KEY_ONE } ) ) )
 
-    def test_drive_asks_osrm_unless_told_otherwise( self ) -> None:
+    def test_drive_asks_the_default_unless_told_otherwise( self ) -> None:
         good = Candidate( coords=POINTS , seconds=60 , meters=900 )
         asked: list[ str ] = []
 
@@ -348,14 +349,15 @@ class Usable( unittest.TestCase ):
 
         with mock.patch.object( roads_access , "cached_fetch" , cached_fetch ):
             self.assertEqual( roads_access.drive( access() , POINTS ) , [ good ] )
-            roads_access.drive( access( { "google": KEY_ONE } ) , POINTS , "google" )
+            roads_access.drive( access( { "google": KEY_ONE } ) , POINTS )
+            roads_access.drive( access( { "google": KEY_ONE } ) , POINTS , "osrm" )
             with self.assertRaises( ProviderError ):
                 roads_access.drive( access() , POINTS , "google" )
             with self.assertRaises( ProviderError ):
                 roads_access.drive( access() , POINTS[ :1 ] )
             with self.assertRaises( ProviderError ):
                 roads_access.drive( access() , POINTS , "nope" )
-        self.assertEqual( asked , [ "osrm" , "google" ] )
+        self.assertEqual( asked , [ "osrm" , "google" , "osrm" ] )
 
 
 class Policy( unittest.TestCase ):
@@ -432,13 +434,16 @@ class Routes( RoutesTestCase ):
         self.assertEqual( status , 200 , reply )
         return { row[ "id" ]: row for row in reply[ "engines" ] }
 
-    def test_osrm_is_listed_ready_and_the_default( self ) -> None:
+    def test_osrm_is_listed_ready_and_the_default_without_a_google_key( self ) -> None:
         rows = self.rows( self.user_cookie )
         self.assertEqual( list( rows ) , list( ENGINES ) )
         self.assertTrue( rows[ "osrm" ][ "usable" ] )
         self.assertTrue( rows[ "osrm" ][ "default" ] )
         self.assertFalse( rows[ "google" ][ "usable" ] )
         self.assertIn( "no API key" , rows[ "google" ][ "why_not" ] )
+        self.post( self.user_cookie , "/api/providers/google/key" , key=KEY_ONE )
+        rows = self.rows( self.user_cookie )
+        self.assertEqual( [ engine_id for engine_id , row in rows.items() if row[ "default" ] ] , [ "google" ] )
 
     def test_a_key_is_kept_sealed_and_never_sent_back( self ) -> None:
         status , reply = self.post( self.user_cookie , "/api/providers/ors/key" , key=KEY_ONE )

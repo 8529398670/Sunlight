@@ -8,7 +8,7 @@ Daylight, clock changes and the sun, for any place.
 | Clock changes | The same sun on three clocks: as it is, summer clock all year, winter clock all year |
 | Sun and shade | The sunniest and least sunny parts of the Earth over a year or on one day, a day or a year played on the globe, the sun, moon and angle of the sunlight around it to show why, the Earth going around the Sun and turning as it goes through the year, two places compared, and where the sun stands over a place: its path, direction, height and the shadows it makes |
 | Glare | When the sun will be in your eyes on a drive: where along the route and on which leg, which route has less, with stops you add or a route from a Google Maps link, the times of day each road has glare from the morning and the evening sun, and when it is clear to leave, there and back, that day and through the year |
-| Solar system | The planets on any day, and how the Earth leans |
+| Solar system | The planets on any day from 3000 BC to 3000 AD, and how the Earth leans |
 
 Places are searched by city or ZIP code, drives by address, and both are saved
 for each person, with the last 30 addresses used. A saved drive has its own link,
@@ -56,13 +56,15 @@ them all), and `~/.config/sunlight/` the data. The API is in
 - **Legs:** the pieces are joined into legs where the drive keeps its way to
   within 30°; one under a minute joins its neighbor. Road names come from OSRM,
   Valhalla and Google. Other route services give the direction only.
-- **Driving routes:** [OSRM](https://project-osrm.org)'s public server, with no
-  key and no traffic. Google, Valhalla, OpenRouteService, GraphHopper, TomTom,
-  Mapbox and HERE can be chosen instead; keys go on the Account screen. Google
-  counts traffic for a drive still to come, which it may bill at a higher rate.
-- **Address search:** [Photon](https://photon.komoot.io), and
+- **Driving routes:** Google by default, for whoever has a key for it or a
+  shared one. Without one it is [OSRM](https://project-osrm.org)'s public
+  server, with no key and no traffic. Valhalla, OpenRouteService, GraphHopper,
+  TomTom, Mapbox and HERE can be chosen instead; keys go on the Account screen.
+  A saved drive keeps the service it was saved with. Google counts traffic for a drive still to come, which it may bill at a higher rate.
+- **Address search:** Google's Places API (New), with the same key as its
+  routes. Without a key, or when Google fails or finds nothing: [Photon](https://photon.komoot.io), and
   [Nominatim](https://nominatim.openstreetmap.org) for house numbers and what
-  Photon does not know. No key. Matches near the drive's other end, or the
+  Photon does not know, which need no key. Matches near the drive's other end, or the
   chosen place, come first. The time zone
   of the start comes from Open-Meteo, asked with rounded coordinates.
 - **Willy Weather:** read from its public pages, for places in the United

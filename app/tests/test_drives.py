@@ -16,7 +16,7 @@ from app.core import geocode , outbound
 from app.core.db import BUCKET_DRIVES
 from app.core.glare import meters
 from app.core.static_files import StaticServer
-from app.models import addresses , drives , users
+from app.models import addresses , drives , provider_keys , users
 from app.roads.providers import polyline
 from app.roads.providers.base import Candidate , ProviderError
 from app.tests.route_support import RoutesTestCase
@@ -205,6 +205,14 @@ class Check( RoutesTestCase ):
         self.assertEqual( ids[ 0 ] , "osrm" )
         self.assertNotIn( "google" , ids )
 
+    def test_google_is_the_default_for_whoever_has_a_key( self ) -> None:
+        provider_keys.set_user_key( self.store , self.owner.id , "google" , "g" * 20 )
+        reply = self.call( "GET" , "/api/glare/services" , key=self.user_key )[ 1 ]
+        self.assertEqual( reply[ "services" ][ 0 ][ "id" ] , "google" )
+        self.assertEqual( self.check()[ 1 ][ "engine" ] , "google" )
+        self.assertEqual( self.check( engine="osrm" )[ 1 ][ "engine" ] , "osrm" )
+        self.assertEqual( self.call( "POST" , "/api/drives" , key=self.user_key , body=DRIVE )[ 1 ][ "engine" ] , "google" )
+
 
 class Addresses( RoutesTestCase ):
     def setUp( self ) -> None:
@@ -272,6 +280,32 @@ class Addresses( RoutesTestCase ):
         self.services( down , down )
         with contextlib.redirect_stdout( io.StringIO() ):
             self.assertEqual( self.call( "POST" , "/api/glare/search" , key=self.user_key , body={ "q": "1 Hall Road" } )[ 0 ] , 409 )
+
+    def test_google_is_asked_first_with_a_key( self ) -> None:
+        provider_keys.set_user_key( self.store , self.owner.id , "google" , "g" * 20 )
+        fetch = self.services( { "features": [ { "properties": { "name": "Hall" } , "geometry": { "coordinates": [ 1 , 2 ] } } ] } , [] )
+        google = { "places": [
+            { "displayName": { "text": "Union Terminal" } , "formattedAddress": "1301 Western Ave, Cincinnati" , "location": { "latitude": 39.1 , "longitude": -84.5 } } ,
+            { "displayName": { "text": "1 Hall Rd" } , "formattedAddress": "1 Hall Rd, Dayton" , "location": { "latitude": 39.7 , "longitude": -84.2 } } ,
+            { "displayName": { "text": "Broken" } } ,
+        ] }
+        near = { "lat": 39.0997 , "lon": -94.5786 }
+
+        def names( words: str ) -> list[ str ]:
+            status , reply = self.call( "POST" , "/api/glare/search" , key=self.user_key , body={ "q": words , "near": near } )
+            self.assertEqual( status , 200 , reply )
+            return [ each[ "name" ] for each in reply[ "addresses" ] ]
+
+        with mock.patch.object( geocode , "request_json" , return_value=google ) as asked:
+            self.assertEqual( names( "somewhere" ) , [ "Union Terminal, 1301 Western Ave, Cincinnati" , "1 Hall Rd, Dayton" ] )
+        self.assertEqual( asked.call_args[ 1 ][ "headers" ][ "X-Goog-Api-Key" ] , "g" * 20 )
+        self.assertEqual( asked.call_args[ 1 ][ "body" ][ "locationBias" ][ "circle" ][ "center" ] , { "latitude": 39.1 , "longitude": -94.6 } )
+        fetch.assert_not_called()
+        # The others stand in when it finds nothing or fails.
+        for options in ( { "return_value": {} } , { "side_effect": ProviderError( "HTTP 403" ) } ):
+            geocode._answers.clear()
+            with mock.patch.object( geocode , "request_json" , **options ) , contextlib.redirect_stdout( io.StringIO() ):
+                self.assertEqual( names( "elsewhere" ) , [ "Hall" ] )
 
     def test_a_unit_is_left_out( self ) -> None:
         for words , wanted in {

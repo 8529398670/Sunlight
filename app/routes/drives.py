@@ -12,9 +12,10 @@ from app.apidocs import Request as RequestType
 from app.core.security import actor_from
 from app.models import RestoreError , to_iso
 from app.models import drives as models
+from app.roads import access as roads
 from app.roads.providers import ENGINES
 from app.routes.admin import OkReply
-from app.routes.glare import DEFAULT_ENGINE , STOPS_MOST , ClockTime , DrawnLine , EngineChoice , clock_of , line_of , minutes_of
+from app.routes.glare import STOPS_MOST , ClockTime , DrawnLine , EngineChoice , clock_of , line_of , minutes_of
 from app.routes.helpers import DateTime , Page , Paged , Refused , cut_page , get_store , restore_refusal
 
 NO_SUCH_DRIVE = "no such drive"
@@ -83,7 +84,7 @@ class SaveDrive( RequestType ):
     start: NamedSpot
     end: NamedSpot
     leave: Annotated[ ClockTime , Meta( min_length=5 ) ]
-    engine: EngineChoice = DEFAULT_ENGINE
+    engine: EngineChoice = ""
     stops: Annotated[ list[ NamedSpot ] , Meta( max_length=STOPS_MOST , description="Driven through in this order." ) ] = []
     line: DrawnLine = ""
 
@@ -96,13 +97,14 @@ class SaveDrive( RequestType ):
     mcp="drives_save" ,
 )
 def save_drive( request: Request , body: SaveDrive ) -> Drive:
-    if body.engine not in ENGINES:
+    engine = body.engine or roads.access_for( request ).default()
+    if engine not in ENGINES:
         raise Refused( 400 , "unknown route service" )
     line_of( body.line , ( body.start.lat , body.start.lon ) , ( body.end.lat , body.end.lon ) )
     start , end = ( models.Spot( each.name , each.lat , each.lon ) for each in ( body.start , body.end ) )
     stops = [ models.Spot( each.name , each.lat , each.lon ) for each in body.stops ]
     try:
-        return _row( models.save_drive( get_store( request ) , actor_from( request ).user.id , body.name , start , end , minutes_of( body.leave ) , body.engine , stops , body.line ) )
+        return _row( models.save_drive( get_store( request ) , actor_from( request ).user.id , body.name , start , end , minutes_of( body.leave ) , engine , stops , body.line ) )
     except models.BadDriveError as refusal:
         raise Refused( 400 , str( refusal ) ) from None
     except models.TooManyDrivesError as refusal:

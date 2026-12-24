@@ -461,7 +461,7 @@ const Glare = {
   },
 
   engine() {
-    return Dom.get( "glare-engine" ).value || this.wantedEngine || "osrm";
+    return Dom.get( "glare-engine" ).value || this.wantedEngine || "";
   },
 
   setEngine( id ) {

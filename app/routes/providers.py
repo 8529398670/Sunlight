@@ -1,6 +1,6 @@
 """The Providers screen's routing engines: which services the Glare screen can
-ask for the driving routes, and their API keys. OSRM needs no key and is the
-default.
+ask for the driving routes, and their API keys. Google is the
+default for whoever has a key for it, or else OSRM, which needs none.
 
 Everyone has their own keys (the "Routing providers" card). The owner also sets
 shared keys for everyone, and per engine whether people may use the shared key
@@ -31,7 +31,7 @@ from app.core.security import actor_from
 from app.models import provider_keys
 from app.routes.helpers import Refused , get_config , get_settings , get_store
 from app.routes.logs import audit
-from app.roads.access import DEFAULT_ENGINE , Access , access_for , control_store , engine_urls , is_owner
+from app.roads.access import Access , access_for , control_store , engine_urls , is_owner
 from app.roads.providers import ENGINES , ProviderError
 from app.roads.providers.base import Ask
 
@@ -93,7 +93,7 @@ def _engines( request: Request ) -> EnginesReply:
             using=origin.get( engine_id , "none" ) if engine.needs_key else "none" ,
             url_setting=f"providers.{engine.url_key}" if engine.url_key else "" ,
             url=access.urls.get( engine_id , "" ) , usable=usable , why_not="" if usable else access.why_not( engine_id ) ,
-            signup_url=engine.signup_url , free_tier=engine.free_tier , default=engine_id == DEFAULT_ENGINE ,
+            signup_url=engine.signup_url , free_tier=engine.free_tier , default=engine_id == access.default() ,
         ) )
     return EnginesReply( engines=out )
 
@@ -103,7 +103,7 @@ def _engines( request: Request ) -> EnginesReply:
     tag="Providers" , mcp="routing_engines" , read_only=True ,
     description="Every routing engine the Glare screen can ask for a drive: whether you have your own key (never "
     "the key itself), whether the owner shares one, which key your drives use, and whether it can be asked now. "
-    "OSRM needs no key and is the default." ,
+    "Google is the default for whoever has a key for it. Without one it is OSRM, which needs none." ,
 )
 def list_engines( request: Request , body: NoInput ) -> EnginesReply:
     return _engines( request )

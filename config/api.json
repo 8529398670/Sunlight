@@ -11301,8 +11301,7 @@
                     "type": "object"
                   },
                   "engine": {
-                    "default": "osrm",
-                    "description": "From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key.",
+                    "description": "From GET /api/glare/services (glare_services over MCP). Left out, google when you have a key for it or a shared one, or else osrm, which needs none.",
                     "maxLength": 20,
                     "type": "string"
                   },
@@ -12871,8 +12870,7 @@
                     "type": "object"
                   },
                   "engine": {
-                    "default": "osrm",
-                    "description": "From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key.",
+                    "description": "From GET /api/glare/services (glare_services over MCP). Left out, google when you have a key for it or a shared one, or else osrm, which needs none.",
                     "maxLength": 20,
                     "type": "string"
                   },
@@ -13660,7 +13658,7 @@
     },
     "/api/glare/search": {
       "post": {
-        "description": "Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Photon and Nominatim, two public OpenStreetMap searches.",
+        "description": "Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Google when you have a key for it or a shared one. Without one, or when Google finds nothing, it is sent to Photon and Nominatim, two public OpenStreetMap searches.",
         "operationId": "post_api_glare_search",
         "requestBody": {
           "content": {
@@ -13796,7 +13794,7 @@
                 "schema": {
                   "properties": {
                     "services": {
-                      "description": "osrm first when it is on.",
+                      "description": "The default one first.",
                       "items": {
                         "properties": {
                           "id": {
@@ -20938,7 +20936,7 @@
     },
     "/api/providers": {
       "get": {
-        "description": "Every routing engine the Glare screen can ask for a drive: whether you have your own key (never the key itself), whether the owner shares one, which key your drives use, and whether it can be asked now. OSRM needs no key and is the default.",
+        "description": "Every routing engine the Glare screen can ask for a drive: whether you have your own key (never the key itself), whether the owner shares one, which key your drives use, and whether it can be asked now. Google is the default for whoever has a key for it. Without one it is OSRM, which needs none.",
         "operationId": "get_api_providers",
         "responses": {
           "200": {

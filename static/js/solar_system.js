@@ -5,38 +5,121 @@ const SolarSystem = {
   // Each orbit's mean distance from the Sun, in Earth's.
   orbits: [ 0.387 , 0.723 , 1 , 1.524 , 5.203 , 9.537 , 19.19 , 30.07 ],
   sizes: [ 3 , 4.5 , 5 , 4 , 9 , 8 , 6.5 , 6.5 ],
-  day: null,
+  // The years where the planets agree with NASA's JPL Horizons to within half a
+  // degree. Years count through zero: 1 BC is 0 and 3000 BC is -2999.
+  firstYear: -2999,
+  lastYear: 3000,
+  months: [ "January" , "February" , "March" , "April" , "May" , "June" , "July" , "August" , "September" , "October" , "November" , "December" ],
+  // Noon UTC on the day shown, in milliseconds. It stands for the day: nothing
+  // here moves far within one.
+  at: null,
   timer: null,
 
   init() {
-    Dom.get( "solar-day" ).addEventListener( "input" , ( event ) => { this.stop(); this.go( ClockRules.addDays( this.day.slice( 0 , 4 ) + "-01-01" , Number( event.target.value ) ) ); } );
-    Dom.get( "solar-date" ).addEventListener( "change" , ( event ) => {
-      this.stop();
-      if ( ClockRules.valid( event.target.value ) ) this.go( event.target.value );
-      else event.target.value = this.day;
-    } );
+    const typed = Dom.get( "solar-date" );
+    const calendar = Dom.get( "solar-calendar" );
+    Dom.get( "solar-day" ).addEventListener( "input" , ( event ) => { this.stop(); this.go( this.noon( this.year() , 0 , 1 + Number( event.target.value ) ) ); } );
+    // All of it is selected, so a year can be typed straight over the date.
+    typed.addEventListener( "focus" , () => { this.stop(); typed.select(); } );
+    typed.addEventListener( "change" , () => this.enter( typed ) );
+    Dom.onPress( Dom.get( "solar-calendar-open" ) , () => { this.stop(); calendar.showPicker(); } );
+    calendar.addEventListener( "change" , () => { if ( calendar.value ) this.go( this.parse( calendar.value ) ); } );
     Dom.onPress( Dom.get( "solar-today" ) , () => { this.stop(); this.go( this.today() ); } );
     Dom.onPress( Dom.get( "solar-play" ) , () => ( this.timer ? this.stop() : this.play() ) );
     this.paintPlay();
     window.addEventListener( "nav" , ( event ) => {
       if ( event.detail.screen !== "solar-system" ) return this.stop();
-      return this.go( this.day || this.today() );
+      return this.go( this.at === null ? this.today() : this.at );
     } );
   },
 
-  today() {
-    return ClockRules.now( Intl.DateTimeFormat().resolvedOptions().timeZone ).day;
+  // Date.UTC takes the years 0 to 99 for 1900 to 1999, so the year is set
+  // apart. Days past the end of the month run on into the next.
+  noon( year , month , day ) {
+    const date = new Date( Date.UTC( 2000 , 0 , 1 , 12 ) );
+    date.setUTCFullYear( year , month , day );
+    return date.getTime();
   },
 
-  go( day ) {
-    if ( !ClockRules.valid( day ) ) return this.stop();
-    this.day = day;
+  year() {
+    return new Date( this.at ).getUTCFullYear();
+  },
+
+  today() {
+    return this.parse( ClockRules.now( Intl.DateTimeFormat().resolvedOptions().timeZone ).day );
+  },
+
+  // What someone typed, as a moment, or null. A year alone ("300", "44 BC",
+  // "-43") keeps the month and day shown. Whole dates are "March 15, 44 BC",
+  // "15 March 44 BC", "3/15/300" or "0300-03-15". A minus means BC.
+  parse( text ) {
+    let rest = text.trim().toLowerCase().replace( /\u2212/g , "-" );
+    const era = /(?:^|[\s\d,])(b\.?\s?c\.?(?:\s?e\.?)?|a\.?\s?d\.?|c\.?\s?e\.?)(?=$|[\s\d])/.exec( rest );
+    let before = false;
+    if ( era ) {
+      before = era[ 1 ].startsWith( "b" );
+      rest = rest.replace( era[ 1 ] , " " );
+    }
+    rest = rest.replace( /,/g , " " ).replace( /\s+/g , " " ).trim();
+    const shown = this.at === null ? null : new Date( this.at );
+    let year , month , day;
+    let match;
+    if ( ( match = /^(-?)(\d{1,4})$/.exec( rest ) ) && shown ) {
+      [ year , month , day ] = [ match[ 2 ] , shown.getUTCMonth() , shown.getUTCDate() ];
+      // February 29 is the 28th in a year without one.
+      if ( month === 1 && day === 29 ) day = null;
+    } else if ( ( match = /^(-?)(\d{1,4})-(\d{1,2})-(\d{1,2})$/.exec( rest ) ) ) {
+      [ year , month , day ] = [ match[ 2 ] , match[ 3 ] - 1 , Number( match[ 4 ] ) ];
+    } else if ( ( match = /^(\d{1,2})\/(\d{1,2})\/(-?)(\d{1,4})$/.exec( rest ) ) ) {
+      [ year , month , day ] = [ match[ 4 ] , match[ 1 ] - 1 , Number( match[ 2 ] ) ];
+      match[ 1 ] = match[ 3 ];
+    } else if ( ( match = /^(?:([a-z]{3,})\.? (\d{1,2})|(\d{1,2}) ([a-z]{3,})\.?) (-?)(\d{1,4})$/.exec( rest ) ) ) {
+      const name = match[ 1 ] || match[ 4 ];
+      month = this.months.findIndex( ( each ) => each.toLowerCase().startsWith( name === "sept" ? "sep" : name ) );
+      [ year , day ] = [ match[ 6 ] , Number( match[ 2 ] || match[ 3 ] ) ];
+      match[ 1 ] = match[ 5 ];
+    } else return null;
+    year = Number( year );
+    // There is no year 0 to type: 1 BC is followed by 1 AD.
+    if ( year === 0 ) return null;
+    if ( before || match[ 1 ] === "-" ) year = 1 - year;
+    if ( day === null ) day = new Date( this.noon( year , 1 , 29 ) ).getUTCMonth() === 1 ? 29 : 28;
+    const at = this.noon( year , month , day );
+    const real = new Date( at );
+    return this.covered( at ) && real.getUTCMonth() === month && real.getUTCDate() === day ? at : null;
+  },
+
+  covered( at ) {
+    const year = new Date( at ).getUTCFullYear();
+    return year >= this.firstYear && year <= this.lastYear;
+  },
+
+  enter( input ) {
+    const at = this.parse( input.value );
+    if ( at === null ) return Dom.fieldError( input , I18n.get( "solar.date_problem" ) );
+    this.go( at );
+    // Ready for the next year to be typed over this one.
+    if ( document.activeElement === input ) input.select();
+  },
+
+  go( at ) {
+    if ( !this.covered( at ) ) return this.stop();
+    this.at = at;
     return this.paint();
+  },
+
+  // "March 15, 44 BC", as it can be typed. AD is only said for the early
+  // years, where a bare number could be taken for something else.
+  dateText( at ) {
+    const date = new Date( at );
+    const year = date.getUTCFullYear();
+    const said = year < 1 ? ( 1 - year ) + " BC" : year < 1000 ? year + " AD" : String( year );
+    return this.months[ date.getUTCMonth() ] + " " + date.getUTCDate() + ", " + said;
   },
 
   // Three days a step, so a year passes in about ten seconds.
   play() {
-    this.timer = window.setInterval( () => this.go( ClockRules.addDays( this.day , 3 ) ) , 80 );
+    this.timer = window.setInterval( () => this.go( this.at + 3 * ClockRules.day ) , 80 );
     this.paintPlay();
   },
 
@@ -59,16 +142,20 @@ const SolarSystem = {
 
   paint() {
     if ( Nav.current() !== "solar-system" ) return;
-    const year = Number( this.day.slice( 0 , 4 ) );
+    const year = this.year();
+    const first = this.noon( year , 0 , 1 );
     const slider = Dom.get( "solar-day" );
-    slider.max = ClockRules.daysIn( year ) - 1;
-    slider.value = ClockRules.dayOfYear( this.day );
-    const text = ClockRules.dayText( this.day , { month: "long" , year: "numeric" } );
+    slider.max = Math.round( ( this.noon( year + 1 , 0 , 1 ) - first ) / ClockRules.day ) - 1;
+    slider.value = Math.round( ( this.at - first ) / ClockRules.day );
+    const text = this.dateText( this.at );
     slider.setAttribute( "aria-valuetext" , text );
     Dom.text( Dom.get( "solar-day-text" ) , text );
-    Dom.get( "solar-date" ).value = this.day;
-    // Noon UTC stands for the day: nothing here moves far within one.
-    const at = new Date( ClockRules.wall( this.day , 720 ) );
+    const typed = Dom.get( "solar-date" );
+    Dom.clearFieldError( typed );
+    typed.value = text;
+    // The browser's calendar has no years BC, and opens on today for them.
+    Dom.get( "solar-calendar" ).value = year < 1 ? "" : new Date( this.at ).toISOString().slice( 0 , 10 );
+    const at = new Date( this.at );
     this.paintPlanets( at );
     this.paintEarth( at , year );
   },
@@ -128,6 +215,8 @@ const SolarSystem = {
     const turns = Object.entries( seasons ).concat( [ [ "march" , SunMath.seasons( year + 1 ).march ] ] );
     const next = turns.find( ( [ , moment ] ) => moment > now );
     Dom.text( Dom.get( "solar-next" ) , I18n.get( "solar.turn_" + next[ 0 ] ) );
-    Dom.text( Dom.get( "solar-next-date" ) , new Date( next[ 1 ] ).toLocaleString( [] , { dateStyle: "medium" , timeStyle: "short" } ) );
+    // Early years say which side of year 1 they are on. dateStyle cannot.
+    const style = year < 1000 ? { era: "short" , year: "numeric" , month: "short" , day: "numeric" , hour: "numeric" , minute: "2-digit" } : { dateStyle: "medium" , timeStyle: "short" };
+    Dom.text( Dom.get( "solar-next-date" ) , new Date( next[ 1 ] ).toLocaleString( [] , style ) );
   },
 };

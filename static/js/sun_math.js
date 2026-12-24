@@ -104,8 +104,17 @@ const SunMath = {
     return 1.361 * 24 * this.share( latitude , sun.latitude ) / ( sun.distance * sun.distance );
   },
 
-  // The year's four turning points, as moments.
+  // The year's four turning points, as moments. Astronomy.Seasons takes the
+  // years 0 to 99 for 1900 to 1999, so those are searched for here.
   seasons( year ) {
+    if ( year >= 0 && year < 100 ) {
+      const turn = ( longitude , month ) => {
+        const from = new Date( 0 );
+        from.setUTCFullYear( year , month , 10 );
+        return Astronomy.SearchSunLongitude( longitude , from , 20 ).date.getTime();
+      };
+      return { march: turn( 0 , 2 ) , june: turn( 90 , 5 ) , september: turn( 180 , 8 ) , december: turn( 270 , 11 ) };
+    }
     const found = Astronomy.Seasons( year );
     return {
       march: found.mar_equinox.date.getTime(),

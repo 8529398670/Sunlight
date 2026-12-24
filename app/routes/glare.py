@@ -20,7 +20,6 @@ from app.apidocs import Request as RequestType
 from app.core import geocode , glare , google_maps , outbound
 from app.models import places
 from app.roads import access as roads
-from app.roads.access import DEFAULT_ENGINE
 from app.roads.providers import ENGINES
 from app.roads.providers import polyline
 from app.roads.providers.base import AVOID , USE , Ask , Candidate , ProviderError
@@ -38,7 +37,7 @@ LINE_CHARACTERS_MOST = 60_000
 LINE_LENGTH_SHARE = 0.05
 LEVELS: dict[ int , Literal[ "none" , "some" , "strong" ] ] = { glare.NONE: "none" , glare.SOME: "some" , glare.STRONG: "strong" }
 
-EngineChoice = Annotated[ str , Meta( max_length=20 , description="From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key." ) ]
+EngineChoice = Annotated[ str , Meta( max_length=20 , description="From GET /api/glare/services (glare_services over MCP). Left out, google when you have a key for it or a shared one, or else osrm, which needs none." ) ]
 ClockTime = Annotated[ str , Meta( pattern=r"^(([01]\d|2[0-3]):[0-5]\d)?$" , description="HH:MM, 24-hour, on the clock where the drive starts." , extra={ "error": "the time must be HH:MM" } ) ]
 
 
@@ -79,7 +78,7 @@ class RouteService( Reply ):
 
 
 class ServicesReply( Reply ):
-    services: Annotated[ list[ RouteService ] , Meta( description="osrm first when it is on." ) ]
+    services: Annotated[ list[ RouteService ] , Meta( description="The default one first." ) ]
 
 
 @route(
@@ -91,7 +90,7 @@ class ServicesReply( Reply ):
 def list_services( request: Request , body: NoInput ) -> ServicesReply:
     mine = roads.access_for( request )
     usable = [ RouteService( id=engine.id , name=engine.name ) for engine in ENGINES.values() if mine.usable( engine.id ) ]
-    usable.sort( key=lambda each: each.id != DEFAULT_ENGINE )
+    usable.sort( key=lambda each: each.id != mine.default() )
     return ServicesReply( services=usable )
 
 
@@ -114,7 +113,8 @@ class SearchAddressesReply( Reply ):
     "POST /api/glare/search" , summary="Search for an address" ,
     tag="Glare" , errors=( 409 , ) ,
     description="Up to 8 addresses or places matching what you type, for either end of a drive. "
-    "It changes nothing. What you search for is sent to Photon and Nominatim, two public OpenStreetMap searches." ,
+    "It changes nothing. What you search for is sent to Google when you have a key for it or a shared one. "
+    "Without one, or when Google finds nothing, it is sent to Photon and Nominatim, two public OpenStreetMap searches." ,
     mcp_note="Pass a result's lat and lon to glare_check." ,
     mcp="glare_search_address" , read_only=True ,
 )
@@ -123,7 +123,7 @@ def search_addresses( request: Request , body: SearchAddresses ) -> SearchAddres
     if len( words ) < 3:
         raise Refused( 400 , "type at least 3 characters" )
     try:
-        found = geocode.addresses( words , ( body.near.lat , body.near.lon ) if body.near else None )
+        found = geocode.addresses( words , ( body.near.lat , body.near.lon ) if body.near else None , roads.access_for( request ).keys.get( "google" , "" ) )
     except outbound.FetchError as error:
         print( f"[glare] {error}" , flush=True )
         raise Refused( 409 , "the address search did not answer; try again in a moment" ) from None
@@ -180,8 +180,10 @@ def _google_roads( request: Request , drive: google_maps.Drive ) -> tuple[ list[
     mcp="glare_import" , read_only=True ,
 )
 def import_drive( request: Request , body: ImportDrive ) -> ImportDriveReply:
+    google_key = roads.access_for( request ).keys.get( "google" , "" )
+
     def find( name: str , near: tuple[ float , float ] | None ) -> tuple[ float , float ] | None:
-        found = geocode.addresses( name , near )
+        found = geocode.addresses( name , near , google_key )
         return ( found[ 0 ].lat , found[ 0 ].lon ) if found else None
 
     def spot( place: google_maps.Place ) -> FoundAddress:
@@ -215,7 +217,7 @@ class CheckGlare( RequestType ):
     line: DrawnLine = ""
     date: Annotated[ str , Meta( max_length=10 , description="The day you leave, as YYYY-MM-DD. Left out, today where the drive starts." ) ] = ""
     leave: Annotated[ ClockTime , Meta( description="When you leave, as HH:MM where the drive starts. Left out, now." ) ] = ""
-    engine: EngineChoice = DEFAULT_ENGINE
+    engine: EngineChoice = ""
     timezone: Annotated[ str , Meta( max_length=64 , description="The start's time zone, such as America/New_York. Left out, it is looked up." ) ] = ""
     with_line: Annotated[ bool , Meta( description="Also answer each route's line, for drawing it on a map, and day_levels." ) ] = False
 
@@ -355,9 +357,9 @@ def _clouds( body: CheckGlare , day: Date , zone: ZoneInfo ) -> list[ int ]:
 
 def _candidates( request: Request , body: CheckGlare , leaving: datetime ) -> list[ Candidate ]:
     mine = roads.access_for( request )
-    if not mine.usable( body.engine ):
-        raise Refused( 409 , mine.why_not( body.engine ) )
     engine = ENGINES[ body.engine ]
+    if not mine.usable( engine.id ):
+        raise Refused( 409 , mine.why_not( engine.id ) )
     ends = [ ( each.lat , each.lon ) for each in ( body.start , *body.stops , body.end ) ]
     # Traffic is only known for a departure still to come.
     ahead = leaving > datetime.now( timezone.utc ) + timedelta( minutes=1 )
@@ -472,6 +474,7 @@ def _route( found: Candidate , leaving: datetime , day: Date , minutes: int , zo
     mcp="glare_check" , read_only=True ,
 )
 def check_glare( request: Request , body: CheckGlare ) -> CheckGlareReply:
+    body.engine = body.engine or roads.access_for( request ).default()
     if body.engine not in ENGINES:
         raise Refused( 400 , "unknown route service" )
     # A round trip is a drive once it has a stop somewhere else.

@@ -3,8 +3,8 @@
 // the driving routes for the Glare screen.
 //
 // "Route providers": one row per provider, with this person's own key and a
-// Test button. Their key always wins over a shared one. OSRM needs no key and
-// is the default.
+// Test button. Their key always wins over a shared one. Google is the
+// default when there is a key for it, or else OSRM, which needs none.
 //
 // "Shared keys for everyone" (owner only): the owner's keys, and per provider
 // whether people may use them ("shared") or must bring their own ("own").

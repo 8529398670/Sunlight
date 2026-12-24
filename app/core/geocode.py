@@ -1,10 +1,10 @@
-"""Finding places. No service here needs a key.
+"""Finding places. Only Google needs a key.
 
 - search: a city or postal code, through Open-Meteo. It gives each place its
   time zone, which the sun screens need as much as its coordinates.
-- addresses: a street address or a named place, through Photon and Nominatim,
-  for the ends of a drive. They have no time zones; timezone_at asks Open-Meteo
-  for one.
+- addresses: a street address or a named place, for the ends of a
+  drive: through Google for whoever has a key, or else Photon and Nominatim.
+  They give no time zones; timezone_at asks Open-Meteo for one.
 - clouds_on and climate_at: the cloud forecast, and how sunny a place really
   is, both from Open-Meteo.
 """
@@ -22,9 +22,14 @@ from typing import Any
 from urllib.parse import urlencode
 
 from app.core import outbound
+from app.roads.providers.base import ProviderError , request_json
 
 HOST = "geocoding-api.open-meteo.com"
 RESULTS_MOST = 8
+GOOGLE_URL = "https://places.googleapis.com/v1/places:searchText"
+GOOGLE_FIELDS = "places.displayName,places.formattedAddress,places.location"
+# The widest circle Google takes, in meters.
+GOOGLE_NEAR_METERS = 50_000.0
 ADDRESS_HOST = "photon.komoot.io"
 NUMBER_HOST = "nominatim.openstreetmap.org"
 NUMBER_EVERY_SECONDS = 1.0
@@ -127,6 +132,29 @@ def _address( name: object , number: object , street: object , rest: list[ objec
     if not words or not ( -90 <= spot[ 0 ] <= 90 and -180 <= spot[ 1 ] <= 180 ):
         return None
     return Address( words , *spot , house )
+
+
+def _ask_google( words: str , near: Point | None , key: str ) -> list[ Address ]:
+    """Google's Places API (New), Text Search."""
+    query: dict[ str , object ] = { "textQuery": words , "pageSize": RESULTS_MOST , "languageCode": "en" }
+    if near:
+        # Only a preference: places outside the circle are found too.
+        query[ "locationBias" ] = { "circle": { "center": { "latitude": near[ 0 ] , "longitude": near[ 1 ] } , "radius": GOOGLE_NEAR_METERS } }
+    try:
+        answer = request_json( GOOGLE_URL , body=query , headers={ "X-Goog-Api-Key": key , "X-Goog-FieldMask": GOOGLE_FIELDS } , timeout=outbound.TIMEOUT_SECONDS )
+    except ProviderError as error:
+        raise outbound.FetchError( f"Google's address search: {error}" ) from None
+    found: list[ Address ] = []
+    for row in ( answer.get( "places" ) if isinstance( answer , dict ) else None ) or []:
+        try:
+            name , where = str( ( row.get( "displayName" ) or {} ).get( "text" ) or "" ) , str( row.get( "formattedAddress" ) or "" )
+            # A street address is named by its own beginning.
+            address = _address( "" if where.casefold().startswith( name.casefold() ) else name , "" , "" , [ where ] , row[ "location" ][ "latitude" ] , row[ "location" ][ "longitude" ] )
+        except ( KeyError , TypeError , ValueError , AttributeError ):
+            continue
+        if address:
+            found.append( address )
+    return found
 
 
 def _ask_photon( words: str , near: Point | None ) -> list[ Address ]:
@@ -232,13 +260,23 @@ def _combine( *lists: list[ Address ] ) -> list[ Address ]:
     return found[ :RESULTS_MOST ]
 
 
-def addresses( words: str , near: Point | None = None ) -> list[ Address ]:
-    """Best first. Photon knows few house numbers and answers with other
+def addresses( words: str , near: Point | None = None , google_key: str = "" ) -> list[ Address ]:
+    """Best first. With a key Google is asked, and the others only when it
+    fails or finds nothing. Photon knows few house numbers and answers with other
     streets instead; Nominatim also works numbers out from the ones around
     them. So it is asked too when this may be a street address, or when Photon
     had nothing. One of the two answering is enough."""
     if near:
         near = ( round( near[ 0 ] , 1 ) , round( near[ 1 ] , 1 ) )
+    if google_key:
+        def google( words: str , near: Point | None ) -> list[ Address ]:
+            return _ask_google( words , near , google_key )
+
+        try:
+            if known := _held( google , words , near ):
+                return _combine( known )
+        except outbound.FetchError as error:
+            print( f"[geocode] {error}" , flush=True )
     numbers = house_numbers( words )
     with ThreadPoolExecutor( max_workers=1 ) as pool:
         asked = pool.submit( _held , _ask_nominatim , words , near ) if numbers else None

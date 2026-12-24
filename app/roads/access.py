@@ -7,8 +7,10 @@
   config.yaml's providers section, and the timeout. Access.usable and
   Access.why_not say whether an engine can be asked and, if not, why;
 - drive( access , points , engine_id , ask ): one engine's candidate routes
-  through points, cached (base.cached_fetch), for the Glare screen. The
-  default engine is DEFAULT_ENGINE, OSRM, which needs no key;
+  through points, cached (base.cached_fetch), for the Glare screen;
+- Access.default(): the engine asked unless another is chosen. DEFAULT_ENGINE,
+  Google, for whoever has a key for it, or else SPARE_ENGINE, OSRM, which
+  needs none;
 - follow( access , line ): the roads under a line drawn elsewhere, from
   Valhalla, the one engine asked that can say.
 
@@ -29,7 +31,8 @@ from app.roads.providers import ENGINES , Candidate , ProviderError
 from app.roads.providers.base import Ask , Points , cached_fetch
 from app.roads.providers.valhalla import TRACE
 
-DEFAULT_ENGINE = "osrm"
+DEFAULT_ENGINE = "google"
+SPARE_ENGINE = "osrm"
 
 # An engine slower than this is given up on, whatever providers.timeout_s
 # allows the Test button.
@@ -66,6 +69,9 @@ class Access:
         if engine_id in self.own_required:
             return "needs your own API key: add it on the Providers card"
         return "no API key yet: add your own on the Providers card, or ask the owner for a shared one"
+
+    def default( self ) -> str:
+        return DEFAULT_ENGINE if self.usable( DEFAULT_ENGINE ) else SPARE_ENGINE
 
     def usable_ids( self ) -> list[ str ]:
         """The usable engines, free ones first, each group in the order
@@ -128,11 +134,12 @@ def access_for( request: Request ) -> Access:
     return Access( keys=keys , urls=engine_urls( request ) , timeout=float( cfg.file.providers.timeout_s ) , own_required=own_required )
 
 
-def drive( access: Access , points: Points , engine_id: str = DEFAULT_ENGINE , ask: Ask | None = None ) -> list[ Candidate ]:
-    """The routes engine_id gives through points ([ ( lat , lon ) , ... ], at
+def drive( access: Access , points: Points , engine_id: str = "" , ask: Ask | None = None ) -> list[ Candidate ]:
+    """The routes engine_id, or else the default engine, gives through points ([ ( lat , lon ) , ... ], at
     least two), best first. Raises ProviderError when the engine is unknown or
     unusable for this person, or fails. Answers are cached by engine, points,
     ask and key (base.cached_fetch), so asking again is free."""
+    engine_id = engine_id or access.default()
     if engine_id not in ENGINES:
         raise ProviderError( "unknown engine" )
     if len( points ) < 2:

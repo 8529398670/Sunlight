@@ -7,6 +7,8 @@
 const Places = {
   list: [],
   current: null,
+  // A postal code made of digits, such as 45402, 45402-1234 or 100-0001.
+  postal: /^\d{3,6}(-\d{3,4})?$/,
 
   async init() {
     Dom.get( "place-select" ).addEventListener( "change" , ( event ) => this.choose( event.target.value ) );
@@ -55,6 +57,13 @@ const Places = {
     return [ place.name , place.region , place.country ].filter( ( part , index , all ) => part && all.indexOf( part ) === index ).join( ", " );
   },
 
+  // What the top bar has room for: "Dayton, Ohio", or only the postal code of
+  // a place saved by one.
+  shortLabel( place ) {
+    if ( this.postal.test( place.name ) ) return place.name;
+    return [ ...new Set( [ place.name , place.region || place.country ] ) ].filter( Boolean ).join( ", " );
+  },
+
   position( place ) {
     const degrees = ( value , plus , minus ) => Math.abs( value ).toFixed( 2 ) + "° " + I18n.get( "sun.compass_" + ( value < 0 ? minus : plus ) );
     return degrees( place.lat , "n" , "s" ) + ", " + degrees( place.lon , "e" , "w" ) + " · " + place.timezone.replace( /_/g , " " );
@@ -71,17 +80,29 @@ const Places = {
     Dom.show( Dom.get( "place-none" ) , needed && !have );
     if ( !have ) return;
     const select = Dom.get( "place-select" );
-    Dom.swap( select , ...this.list.map( ( place ) => Dom.el( "option" , { text: this.label( place ) , attrs: { value: place.id } } ) ) );
+    Dom.swap( select , ...this.list.map( ( place ) => Dom.el( "option" , { text: this.shortLabel( place ) , attrs: { value: place.id } } ) ) );
     select.value = this.current.id;
+    this.fit( select );
     Dom.text( Dom.get( "place-name" ) , this.label( this.current ) );
     Dom.text( Dom.get( "place-position" ) , this.position( this.current ) );
     Dom.get( "place-default-button" ).disabled = this.current.is_default;
     Dom.text( Dom.get( "place-default-text" ) , I18n.get( this.current.is_default ? "places.is_default" : "places.make_default" ) );
   },
 
+  // A list is as wide as its longest option by itself. This tells style.css
+  // how wide the chosen one is.
+  fit( select ) {
+    const pen = document.createElement( "canvas" ).getContext( "2d" );
+    pen.font = window.getComputedStyle( select ).font;
+    select.style.setProperty( "--place-text" , Math.ceil( pen.measureText( this.shortLabel( this.current ) ).width ) + "px" );
+  },
+
   onSearch( event ) {
     event.preventDefault();
-    return this.search( Dom.get( "place-query" ).value.trim() , Dom.get( "place-results" ) , ( place ) => this.pick( place ) );
+    const words = Dom.get( "place-query" ).value.trim();
+    // Found by its postal code, a place is saved under that.
+    const named = this.postal.test( words ) ? { name: words } : {};
+    return this.search( words , Dom.get( "place-results" ) , ( place ) => this.pick( { ...place , ...named } ) );
   },
 
   // Lists what matches words in results; a click on one calls pick with it.

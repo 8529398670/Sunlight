@@ -1158,7 +1158,7 @@ Adds a drive to your list, up to 50.
 | `end.lat` | number | yes | -90 to 90 |  |
 | `end.lon` | number | yes | -180 to 180 |  |
 | `end.name` | string | yes | 1 to 200 characters |  |
-| `engine` | string | no | at most 20 characters; default `osrm` | From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key. |
+| `engine` | string | no | at most 20 characters | From GET /api/glare/services (glare_services over MCP). Left out, google when you have a key for it or a shared one, or else osrm, which needs none. |
 | `leave` | string | yes | at least 5 characters | HH:MM, 24-hour, on the clock where the drive starts. |
 | `line` | string | no | at most 60000 characters | The roads to follow from the start to the end, as an encoded polyline with 5 decimals, such as POST /api/glare/import (glare_import over MCP) answers. Empty lets the route service choose them. |
 | `name` | string | yes | 1 to 80 characters |  |
@@ -1361,7 +1361,7 @@ Plans the drive and says when the sun will be in the driver's eyes on each way t
 | `end` | object | yes |  |  |
 | `end.lat` | number | yes | -90 to 90 |  |
 | `end.lon` | number | yes | -180 to 180 |  |
-| `engine` | string | no | at most 20 characters; default `osrm` | From GET /api/glare/services (glare_services over MCP). Left out, osrm, which needs no key. |
+| `engine` | string | no | at most 20 characters | From GET /api/glare/services (glare_services over MCP). Left out, google when you have a key for it or a shared one, or else osrm, which needs none. |
 | `leave` | string | no |  | When you leave, as HH:MM where the drive starts. Left out, now. |
 | `line` | string | no | at most 60000 characters | The roads to follow from the start to the end, as an encoded polyline with 5 decimals, such as POST /api/glare/import (glare_import over MCP) answers. Empty lets the route service choose them. |
 | `start` | object | yes |  |  |
@@ -1391,7 +1391,7 @@ The start, stops and end of the directions in a Google Maps or My Maps link. It 
 
 ## glare_search_address
 
-Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Photon and Nominatim, two public OpenStreetMap searches. Pass a result's lat and lon to glare_check.
+Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Google when you have a key for it or a shared one. Without one, or when Google finds nothing, it is sent to Photon and Nominatim, two public OpenStreetMap searches. Pass a result's lat and lon to glare_check.
 
 |  |  |
 |---|---|
@@ -1747,7 +1747,7 @@ Asks the engine for a short drive in Ohio (Columbus to Delaware) with the key yo
 
 ## routing_engines
 
-Every routing engine the Glare screen can ask for a drive: whether you have your own key (never the key itself), whether the owner shares one, which key your drives use, and whether it can be asked now. OSRM needs no key and is the default.
+Every routing engine the Glare screen can ask for a drive: whether you have your own key (never the key itself), whether the owner shares one, which key your drives use, and whether it can be asked now. Google is the default for whoever has a key for it. Without one it is OSRM, which needs none.
 
 |  |  |
 |---|---|
