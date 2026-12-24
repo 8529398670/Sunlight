@@ -1543,7 +1543,7 @@ glare:
   pick_one: "Choose one:"
   pick_to_save: "Choose the exact address to save this drive:"
   no_service: "No route service is ready. The Account screen has the list."
-  privacy: "What you search for, and roughly where you are looking, goes to Google when there is a key for it, or else to Photon and Nominatim, and the start, end and stops of the drive to the route service. A route from Google Maps goes to Valhalla, which names and times its roads. A Google Maps link is read from Google, and the places of its directions are sent there for the route. The street map comes from OpenFreeMap and the satellite one from Esri."
+  privacy: "What you search for, and roughly where you are looking, goes to Google when there is a key for it, or else to Photon and Nominatim, and the start, end and stops of the drive to the route service. A route from Google Maps goes to Valhalla, which names and times its roads. A Google Maps link is read from Google, and the places of its directions are sent there for the route. The map comes from Google through this server when the key allows it. Otherwise the street map comes from OpenFreeMap and the satellite one from Esri."
   drive_heading: "Leaving at {time}"
   when: "Arriving {arrives} ({zone} time)."
   clouds_clear: "Forecast: {percent}% cloud then, so expect the sun."
@@ -1654,6 +1654,7 @@ glare:
 # The street map on the Glare screen (static/js/route_map.js).
 route_map:
   failed: "The map could not be drawn in this browser. Everything else here still works."
+  google: "Google Maps"
   start: "Start"
   end: "End"
   zoom_in: "Zoom in"

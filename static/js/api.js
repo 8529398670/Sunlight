@@ -314,6 +314,8 @@ const Api = {
   defaultPlace( id )           { return this.post( "/api/places/" + encodeURIComponent( id ) + "/default" ); },
   deletePlace( id )            { return this.post( "/api/places/" + encodeURIComponent( id ) + "/delete" ); },
   restorePlace( id )           { return this.post( "/api/places/" + encodeURIComponent( id ) + "/restore" ); },
+  glareMap()                   { return this.request( "/api/glare/map" ); },
+  glareMapCredit( view )       { return this.post( "/api/glare/map/credit" , view ); },
   glareServices()              { return this.request( "/api/glare/services" ); },
   searchAddresses( words , near ) { return this.post( "/api/glare/search" , near ? { q: words , near } : { q: words } ); },
   importDrive( link )          { return this.post( "/api/glare/import" , { link: link } ); },

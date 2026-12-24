@@ -71,7 +71,9 @@ them all), and `~/.config/sunlight/` the data. The API is in
   States, and kept for 12 hours. `willyweather.enabled` in Settings turns it off.
 - **Globe:** [CesiumJS](https://cesium.com/platform/cesiumjs/) with Esri's
   satellite and street maps. The browser fetches the map from Esri.
-- **Glare map:** [MapLibre GL](https://maplibre.org) with
+- **Glare map:** [MapLibre GL](https://maplibre.org) with Google's
+  streets and satellite map, when the Google key may use the Map Tiles API. The
+  server fetches it, so the key stays there. Otherwise
   [OpenFreeMap](https://openfreemap.org)'s street map, no key, or Esri's
   satellite pictures.
 - **Google Maps links:** directions carry their places in the link. A short link
@@ -85,7 +87,7 @@ them all), and `~/.config/sunlight/` the data. The API is in
 Built from the python-webserver template. What is this app's own:
 
 - `app/routes/places.py`, `app/routes/sun.py`, `app/models/places.py`
-- `app/core/sun.py`, `glare.py`, `geocode.py`, `google_maps.py`, `willyweather.py`, `outbound.py`
+- `app/core/sun.py`, `glare.py`, `geocode.py`, `google_maps.py`, `google_tiles.py`, `willyweather.py`, `outbound.py`
 - `app/routes/glare.py`, `drives.py`, `addresses.py`, `providers.py`, and
   `app/models/drives.py`, `addresses.py`
 - `app/roads/`, `app/models/provider_keys.py`: the route services and their keys,

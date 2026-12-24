@@ -41,7 +41,7 @@ IPNetwork = Union[ ipaddress.IPv4Network , ipaddress.IPv6Network ]
 #
 # The one exception is the maps: Esri's pictures for the globe and the Glare
 # screen's satellite map (static/js/globe.js, route_map.js), and OpenFreeMap's
-# street map. The browser fetches them as data or images; nothing from either
+# street map, for whoever has no Google map. The browser fetches them as data or images; nothing from either
 # can run. OpenStreetMap's own tiles need a Referer, which would tell it this
 # app's address.
 MAP_TILES = "https://services.arcgisonline.com https://tiles.openfreemap.org"
@@ -246,6 +246,8 @@ SIGN_IN_PATHS = frozenset( {
 BUDGET_GENERAL = "general"
 BUDGET_SIGN_IN = "sign-in"
 BUDGET_UPLOAD = "upload"
+# As large as the one for uploads: one look at a map is dozens of pictures.
+BUDGET_MAP = "map"
 BUDGET_NONE = "none"
 
 
@@ -255,6 +257,11 @@ def upload_chunk( method: str , normalised: str ) -> bool:
     would use up what the page needs and still crawl."""
     parts = normalised.split( "/" )
     return method == "POST" and len( parts ) == 6 and parts[ 1:3 ] == [ "api" , "files" ] and parts[ 4 ] == "chunks"
+
+
+def map_tile( normalised: str ) -> bool:
+    """A picture of the Glare screen's map (app/routes/glare.py)."""
+    return normalised.startswith( "/api/glare/tiles/" )
 
 
 def normalise_path( path: str ) -> str:
@@ -283,6 +290,8 @@ def budget_for( method: str , path: str ) -> str:
         return BUDGET_SIGN_IN
     if upload_chunk( method , normalised ):
         return BUDGET_UPLOAD
+    if map_tile( normalised ):
+        return BUDGET_MAP
     if static_asset( method , normalised ):
         return BUDGET_NONE
     return BUDGET_GENERAL
@@ -315,8 +324,9 @@ class RateLimit:
     each would allow the full budget -- move to a shared store at that point
     rather than assuming the limit still holds.
 
-    Each address has three budgets over the same window: one for signing in,
-    one for the pieces of an upload, and one for everything else. Keeping them apart means a page full of API calls
+    Each address has four budgets over the same window: one for signing in,
+    one for the pieces of an upload, one for the pictures of a map, and one
+    for everything else. Keeping them apart means a page full of API calls
     cannot lock someone out of signing in, and guessing at sign-in does not
     get the budget the rest of the app has.
 
@@ -396,7 +406,7 @@ class RateLimit:
             return
         cfg = self.settings.get()
         limits = { BUDGET_SIGN_IN: cfg.rate_limit_signin_max }
-        limits[ BUDGET_UPLOAD ] = cfg.rate_limit_upload_max
+        limits[ BUDGET_UPLOAD ] = limits[ BUDGET_MAP ] = cfg.rate_limit_upload_max
         limit = limits.get( budget , cfg.rate_limit_max )
         window = float( cfg.rate_limit_window_seconds )
         now = time.monotonic()

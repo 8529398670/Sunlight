@@ -4888,8 +4888,11 @@ Puts back a drive you deleted in the last ten minutes.
 |---|---|---|---|
 | POST | [`/api/glare/check`](#post-apiglarecheck) | Check a drive for sun glare | browser session or API key, anyone signed in |
 | POST | [`/api/glare/import`](#post-apiglareimport) | Read a drive from a Google Maps link | browser session or API key, anyone signed in |
+| GET | [`/api/glare/map`](#get-apiglaremap) | Whether the map is Google's | browser session only, anyone signed in |
+| POST | [`/api/glare/map/credit`](#post-apiglaremapcredit) | Whose data Google's map shows | browser session only, anyone signed in |
 | POST | [`/api/glare/search`](#post-apiglaresearch) | Search for an address | browser session or API key, anyone signed in |
 | GET | [`/api/glare/services`](#get-apiglareservices) | Route services you can use | browser session or API key, anyone signed in |
+| GET | [`/api/glare/tiles/{kind}/{zoom}/{x}/{y}`](#get-apiglaretileskindzoomxy) | One picture of Google's map | browser session only, anyone signed in |
 
 ### POST /api/glare/check
 
@@ -5052,6 +5055,52 @@ The start, stops and end of the directions in a Google Maps or My Maps link. It 
 | `drives[].stops[].lon` | number | yes |  |  |
 | `drives[].stops[].name` | string | yes |  |  |
 
+### GET /api/glare/map
+
+Whether the map is Google's
+
+The Glare screen draws Google's map when it can, and otherwise the ones that need no key.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, anyone signed in |
+| Errors | 401, 403, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `google` | boolean | yes |  | Whether Google's map can be drawn for you: there is a key for it, and Google lets that key have the Map Tiles API. |
+
+### POST /api/glare/map/credit
+
+Whose data Google's map shows
+
+The words to show on the part of Google's map in view. It changes nothing.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, anyone signed in |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `east` | number | yes | -180 to 180 |  |
+| `kind` | string | yes | one of `streets`, `satellite` |  |
+| `north` | number | yes | -90 to 90 |  |
+| `south` | number | yes | -90 to 90 |  |
+| `west` | number | yes | -180 to 180 |  |
+| `zoom` | integer | yes | 0 to 22 |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `credit` | string | yes |  | Empty when Google did not say. |
+
 ### POST /api/glare/search
 
 Search for an address
@@ -5102,6 +5151,30 @@ The services that can plan a drive for you now: those that need no key, and thos
 | `services` | array of object | yes |  | The default one first. |
 | `services[].id` | string | yes |  |  |
 | `services[].name` | string | yes |  |  |
+
+### GET /api/glare/tiles/{kind}/{zoom}/{x}/{y}
+
+One picture of Google's map
+
+Fetched from Google with your key or the shared one. Not in the activity log, as it would say where a drive is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, anyone signed in |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `kind` | path | string | yes | one of `streets`, `satellite` |  |
+| `zoom` | path | integer | yes | 0 to 22 |  |
+| `x` | path | integer | yes | at least 0 |  |
+| `y` | path | integer | yes | at least 0 |  |
+
+**Reply 200**: The picture
+
+Text, as `image/png`.
 
 ## Instances
 

@@ -14,10 +14,11 @@ from zoneinfo import ZoneInfo
 
 from msgspec import Meta
 from starlette.requests import Request
+from starlette.responses import Response
 
-from app.apidocs import NoInput , Reply , route
+from app.apidocs import PATH , SESSION_ONLY , NoInput , Reply , route
 from app.apidocs import Request as RequestType
-from app.core import geocode , glare , google_maps , outbound
+from app.core import geocode , glare , google_maps , google_tiles , outbound
 from app.models import places
 from app.roads import access as roads
 from app.roads.providers import ENGINES
@@ -81,6 +82,10 @@ class ServicesReply( Reply ):
     services: Annotated[ list[ RouteService ] , Meta( description="The default one first." ) ]
 
 
+def _google_key( request: Request ) -> str:
+    return roads.access_for( request ).keys.get( "google" , "" )
+
+
 @route(
     "GET /api/glare/services" , summary="Route services you can use" ,
     tag="Glare" ,
@@ -92,6 +97,76 @@ def list_services( request: Request , body: NoInput ) -> ServicesReply:
     usable = [ RouteService( id=engine.id , name=engine.name ) for engine in ENGINES.values() if mine.usable( engine.id ) ]
     usable.sort( key=lambda each: each.id != mine.default() )
     return ServicesReply( services=usable )
+
+
+class MapReply( Reply ):
+    google: Annotated[ bool , Meta( description="Whether Google's map can be drawn for you: there is a key for it, and Google lets that key have the Map Tiles API." ) ]
+
+
+@route(
+    "GET /api/glare/map" , summary="Whether the map is Google's" ,
+    tag="Glare" , access=SESSION_ONLY ,
+    description="The Glare screen draws Google's map when it can, and otherwise the ones that need no key." ,
+)
+def get_map( request: Request , body: NoInput ) -> MapReply:
+    return MapReply( google=bool( google_tiles.session( _google_key( request ) , google_tiles.STREETS ) ) )
+
+
+MapKind = Literal[ "streets" , "satellite" ]
+Zoom = Annotated[ int , Meta( ge=0 , le=google_tiles.ZOOM_MOST ) ]
+
+
+class MapTile( RequestType ):
+    kind: Annotated[ MapKind , PATH ]
+    zoom: Annotated[ int , PATH , Meta( ge=0 , le=google_tiles.ZOOM_MOST ) ]
+    x: Annotated[ int , PATH , Meta( ge=0 ) ]
+    y: Annotated[ int , PATH , Meta( ge=0 ) ]
+
+
+@route(
+    "GET /api/glare/tiles/{kind}/{zoom}/{x}/{y}" , summary="One picture of Google's map" ,
+    tag="Glare" , access=SESSION_ONLY , errors=( 404 , 409 ) , reply_type="image/png" ,
+    description="Fetched from Google with your key or the shared one. Not in the activity log, as it would say where a drive is." ,
+    reply_description="The picture" ,
+)
+def get_map_tile( request: Request , body: MapTile ) -> Response:
+    if max( body.x , body.y ) >= 2 ** body.zoom:
+        raise Refused( 404 , "no such picture" )
+    try:
+        tile = google_tiles.tile( _google_key( request ) , body.kind , body.zoom , body.x , body.y )
+    except outbound.FetchError as error:
+        if isinstance( error , outbound.StatusError ) and error.status == 404:
+            raise Refused( 404 , "no such picture" ) from None
+        raise Refused( 409 , "Google's map did not answer" ) from None
+    # Only in this person's browser, for as long as Google says.
+    kept = re.search( r"max-age=(\d+)" , tile.cache_control )
+    return Response( tile.body , media_type=tile.media_type , headers={ "cache-control": f"private, max-age={kept.group( 1 )}" if kept else "private, no-store" } )
+
+
+class MapView( RequestType ):
+    kind: MapKind
+    zoom: Zoom
+    north: Annotated[ float , Meta( ge=-90 , le=90 ) ]
+    south: Annotated[ float , Meta( ge=-90 , le=90 ) ]
+    east: Annotated[ float , Meta( ge=-180 , le=180 ) ]
+    west: Annotated[ float , Meta( ge=-180 , le=180 ) ]
+
+
+class MapCreditReply( Reply ):
+    credit: Annotated[ str , Meta( description="Empty when Google did not say." ) ]
+
+
+@route(
+    "POST /api/glare/map/credit" , summary="Whose data Google's map shows" ,
+    tag="Glare" , access=SESSION_ONLY ,
+    description="The words to show on the part of Google's map in view. It changes nothing." ,
+)
+def get_map_credit( request: Request , body: MapView ) -> MapCreditReply:
+    try:
+        return MapCreditReply( credit=google_tiles.credit( _google_key( request ) , body.kind , body.zoom , body.north , body.south , body.east , body.west ) )
+    except outbound.FetchError as error:
+        print( f"[glare] {error}" , flush=True )
+        return MapCreditReply( credit="" )
 
 
 class SearchAddresses( RequestType ):
@@ -123,7 +198,7 @@ def search_addresses( request: Request , body: SearchAddresses ) -> SearchAddres
     if len( words ) < 3:
         raise Refused( 400 , "type at least 3 characters" )
     try:
-        found = geocode.addresses( words , ( body.near.lat , body.near.lon ) if body.near else None , roads.access_for( request ).keys.get( "google" , "" ) )
+        found = geocode.addresses( words , ( body.near.lat , body.near.lon ) if body.near else None , _google_key( request ) )
     except outbound.FetchError as error:
         print( f"[glare] {error}" , flush=True )
         raise Refused( 409 , "the address search did not answer; try again in a moment" ) from None
@@ -180,7 +255,7 @@ def _google_roads( request: Request , drive: google_maps.Drive ) -> tuple[ list[
     mcp="glare_import" , read_only=True ,
 )
 def import_drive( request: Request , body: ImportDrive ) -> ImportDriveReply:
-    google_key = roads.access_for( request ).keys.get( "google" , "" )
+    google_key = _google_key( request )
 
     def find( name: str , near: tuple[ float , float ] | None ) -> tuple[ float , float ] | None:
         found = geocode.addresses( name , near , google_key )

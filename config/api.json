@@ -13656,6 +13656,162 @@
         ]
       }
     },
+    "/api/glare/map": {
+      "get": {
+        "description": "The Glare screen draws Google's map when it can, and otherwise the ones that need no key.",
+        "operationId": "get_api_glare_map",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "google": {
+                      "description": "Whether Google's map can be drawn for you: there is a key for it, and Google lets that key have the Map Tiles API.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "google"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Whether the map is Google's",
+        "tags": [
+          "Glare"
+        ]
+      }
+    },
+    "/api/glare/map/credit": {
+      "post": {
+        "description": "The words to show on the part of Google's map in view. It changes nothing.",
+        "operationId": "post_api_glare_map_credit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "east": {
+                    "maximum": 180,
+                    "minimum": -180,
+                    "type": "number"
+                  },
+                  "kind": {
+                    "enum": [
+                      "streets",
+                      "satellite"
+                    ],
+                    "type": "string"
+                  },
+                  "north": {
+                    "maximum": 90,
+                    "minimum": -90,
+                    "type": "number"
+                  },
+                  "south": {
+                    "maximum": 90,
+                    "minimum": -90,
+                    "type": "number"
+                  },
+                  "west": {
+                    "maximum": 180,
+                    "minimum": -180,
+                    "type": "number"
+                  },
+                  "zoom": {
+                    "maximum": 22,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "east",
+                  "kind",
+                  "north",
+                  "south",
+                  "west",
+                  "zoom"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "credit": {
+                      "description": "Empty when Google did not say.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "credit"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Whose data Google's map shows",
+        "tags": [
+          "Glare"
+        ]
+      }
+    },
     "/api/glare/search": {
       "post": {
         "description": "Up to 8 addresses or places matching what you type, for either end of a drive. It changes nothing. What you search for is sent to Google when you have a key for it or a shared one. Without one, or when Google finds nothing, it is sent to Photon and Nominatim, two public OpenStreetMap searches.",
@@ -13841,6 +13997,96 @@
           }
         ],
         "summary": "Route services you can use",
+        "tags": [
+          "Glare"
+        ]
+      }
+    },
+    "/api/glare/tiles/{kind}/{zoom}/{x}/{y}": {
+      "get": {
+        "description": "Fetched from Google with your key or the shared one. Not in the activity log, as it would say where a drive is.",
+        "operationId": "get_api_glare_tiles_kind_zoom_x_y",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "streets",
+                "satellite"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "zoom",
+            "required": true,
+            "schema": {
+              "maximum": 22,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "x",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "y",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The picture"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One picture of Google's map",
         "tags": [
           "Glare"
         ]

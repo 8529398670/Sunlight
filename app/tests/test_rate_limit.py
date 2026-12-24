@@ -9,7 +9,7 @@ import unittest
 from dataclasses import dataclass , field
 
 from app.core.middleware import BUDGET_GENERAL , BUDGET_NONE , BUDGET_SIGN_IN , RateLimit , budget_for , rate_key
-from app.core.middleware import BUDGET_UPLOAD
+from app.core.middleware import BUDGET_MAP , BUDGET_UPLOAD
 
 
 @dataclass
@@ -61,6 +61,8 @@ class BudgetTest( unittest.TestCase ):
             ( "GET" , "/" ): BUDGET_GENERAL ,
             ( "GET" , "/settings" ): BUDGET_GENERAL ,
             ( "GET" , "/api/me" ): BUDGET_GENERAL ,
+            ( "GET" , "/api/glare/tiles/streets/1/0/0" ): BUDGET_MAP ,
+            ( "GET" , "/api/glare/map" ): BUDGET_GENERAL ,
             ( "POST" , "/api/files/abc/chunks/1" ): BUDGET_UPLOAD ,
             ( "POST" , "/API/Files/abc/chunks/1/" ): BUDGET_UPLOAD ,
             ( "GET" , "/api/files/abc/chunks/1" ): BUDGET_GENERAL ,

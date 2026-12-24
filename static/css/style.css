@@ -1065,6 +1065,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .route-mark-start { background: #fff; border-color: #111; color: #111; }
 .route-mark-end { background: #111; }
 /* MapLibre's own boxes are white in every theme. */
+.route-credit { position: absolute; left: 0.25rem; bottom: 0.25rem; z-index: 2; max-width: calc(100% - 3.5rem); padding: 0 0.35rem; border-radius: 0.25rem; background: rgb(255 255 255 / 80%); color: #333; font-size: 0.7rem; pointer-events: none; }
 .route-map .maplibregl-ctrl-attrib, .route-map .maplibregl-ctrl-attrib a { color: #333; }
 #glare-answer[aria-busy="true"] { opacity: 0.6; }
 .glare-drive-text { min-width: 0; overflow-wrap: anywhere; }

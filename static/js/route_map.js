@@ -1,5 +1,6 @@
 // The flat map of the Glare screen, drawn by MapLibre GL (vendor/maplibre)
-// from OpenFreeMap's vector tiles, or Esri's satellite pictures. The library
+// from Google's pictures, which come through this app's server, or without a
+// key for them from OpenFreeMap's vector tiles and Esri's satellite pictures. The library
 // loads the first time a drive is shown.
 const RouteMap = {
   base: "/vendor/maplibre/",
@@ -25,7 +26,8 @@ const RouteMap = {
   async create( name ) {
     const holder = Dom.get( name + "-route-map" );
     try {
-      return new RouteView( await this.load() , name , holder );
+      const [ library , google ] = await Promise.all( [ this.load() , Api.glareMap().then( ( answer ) => answer.google ).catch( () => false ) ] );
+      return new RouteView( library , name , holder , google );
     } catch ( error ) {
       Dom.swap( holder , Dom.el( "p" , { class: "p-3 mb-0" , text: I18n.get( "route_map.failed" ) } ) );
       return null;
@@ -34,8 +36,10 @@ const RouteMap = {
 };
 
 class RouteView {
-  constructor( library , name , holder ) {
+  constructor( library , name , holder , google ) {
     Dom.clear( holder );
+    this.google = google;
+    this.credit = Dom.el( "div" , { class: "route-credit" } );
     this.library = library;
     this.markers = [];
     this.marked = "";
@@ -64,15 +68,55 @@ class RouteView {
     this.map.keyboard.disableRotation();
     this.map.addControl( new library.NavigationControl( { showCompass: false } ) , "top-right" );
     this.map.addControl( new library.FullscreenControl() , "top-right" );
+    holder.append( this.credit );
+    this.map.on( "moveend" , () => this.paintCredit() );
+    this.map.on( "error" , ( { sourceId , error } ) => {
+      if ( !this.google || sourceId !== "ground" ) return console.error( error );
+      // Google's map stopped answering: the others stand in for it.
+      this.google = false;
+      return this.restyle();
+    } );
+    this.paintCredit();
     // A new style starts without the route's own layers.
     this.map.on( "style.load" , () => this.drawRoute() );
     this.map.on( "click" , ( event ) => this.pickAt( event.point ) );
     this.map.on( "mousemove" , ( event ) => { this.map.getCanvas().style.cursor = this.onRoute( event.point ) ? "pointer" : ""; } );
-    this.kind.addEventListener( "change" , () => this.map.setStyle( this.style() , { diff: false } ) );
+    this.kind.addEventListener( "change" , () => this.restyle() );
     Dom.onPress( Dom.get( name + "-near" ) , () => this.show( this.pieces ) );
   }
 
+  restyle() {
+    this.map.setStyle( this.style() , { diff: false } );
+    this.paintCredit();
+  }
+
+  // Google wants its name on its map, and whose data the part in view is.
+  async paintCredit() {
+    Dom.show( this.credit , this.google );
+    if ( !this.google ) return;
+    if ( !this.credit.textContent ) Dom.text( this.credit , I18n.get( "route_map.google" ) );
+    const asked = this.credited = {};
+    const bounds = this.map.getBounds();
+    const within = ( value , most ) => Math.max( -most , Math.min( most , value ) );
+    try {
+      const { credit } = await Api.glareMapCredit( {
+        kind: this.googleKind(), zoom: Math.max( 0 , Math.min( 22 , Math.round( this.map.getZoom() ) ) ),
+        north: within( bounds.getNorth() , 90 ), south: within( bounds.getSouth() , 90 ), east: within( bounds.getEast() , 180 ), west: within( bounds.getWest() , 180 ),
+      } );
+      if ( asked === this.credited ) Dom.text( this.credit , [ I18n.get( "route_map.google" ) , credit ].filter( Boolean ).join( " · " ) );
+    } catch ( error ) { /* The name stays, without the rest. */ }
+  }
+
+  googleKind() {
+    return this.kind.value === "satellite" ? "satellite" : "streets";
+  }
+
   style() {
+    if ( this.google ) return {
+      version: 8,
+      sources: { ground: { type: "raster" , tiles: [ window.location.origin + "/api/glare/tiles/" + this.googleKind() + "/{z}/{x}/{y}" ] , tileSize: 256 , maxzoom: 22 } },
+      layers: [ { id: "ground" , type: "raster" , source: "ground" } ],
+    };
     if ( this.kind.value !== "satellite" ) return "https://tiles.openfreemap.org/styles/positron";
     return {
       version: 8,

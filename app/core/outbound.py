@@ -61,6 +61,26 @@ def fetch( host: str , target: str ) -> tuple[ str , str ]:
     raise FetchError( f"{host} redirected too many times" )
 
 
+def fetch_bytes( host: str , target: str ) -> tuple[ bytes , dict[ str , str ] ]:
+    """The body at https://host/target as it is, and its headers by lowercase
+    name. No redirect is followed."""
+    connection = http.client.HTTPSConnection( host , timeout=TIMEOUT_SECONDS , context=ssl.create_default_context() )
+    try:
+        connection.request( "GET" , target , headers={ "User-Agent": USER_AGENT , "Accept": "*/*" } )
+        response = connection.getresponse()
+        if response.status != 200:
+            raise StatusError( f"{host} answered {response.status}" , response.status )
+        body = response.read( BYTES_MOST + 1 )
+        headers = { name.lower(): value for name , value in response.getheaders() }
+    except ( OSError , http.client.HTTPException ) as error:
+        raise FetchError( f"{host}: {error}" ) from None
+    finally:
+        connection.close()
+    if len( body ) > BYTES_MOST:
+        raise FetchError( f"{host} sent too much" )
+    return body , headers
+
+
 def redirect( host: str , path: str ) -> str:
     """Where https://host/path redirects to, or "" when it does not."""
     connection = http.client.HTTPSConnection( host , timeout=TIMEOUT_SECONDS , context=ssl.create_default_context() )
